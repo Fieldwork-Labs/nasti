@@ -11,6 +11,9 @@ export type BagForAssignment = {
   batchId: string
   batchCode: string | null
   containerName: string | null
+  /** The bag's own note, often the only thing that tells two bags apart. */
+  note: string | null
+  speciesName: string | null
   currentWeightGrams: number
   /**
    * The ratios needed to work out pure live seed for any weight, or null when
@@ -48,7 +51,12 @@ export const useBagsForAssignment = (subBatchIds: string[]) => {
         .select(
           `*,
            container:containers!sub_batches_container_id_fkey(id, name),
-           batch:batch_id(id, code)`,
+           batch:batch_id(
+             id,
+             code,
+             species:species_id(name),
+             collection:collection_id(species:species_id(name))
+           )`,
         )
         .in("id", key)
 
@@ -90,13 +98,22 @@ export const useBagsForAssignment = (subBatchIds: string[]) => {
 
         const currentWeightGrams = Number(bag.current_weight ?? 0)
         const container = bag.container as { name: string } | null
-        const batch = bag.batch as { code: string | null } | null
+        // A collected batch takes its species from the collection; a received
+        // or combined batch carries it directly.
+        const batch = bag.batch as unknown as {
+          code: string | null
+          species: { name: string } | null
+          collection: { species: { name: string } | null } | null
+        } | null
 
         return {
           subBatchId: bagId,
           batchId,
           batchCode: batch?.code ?? null,
           containerName: container?.name ?? null,
+          note: (bag.notes as string | null) ?? null,
+          speciesName:
+            batch?.species?.name ?? batch?.collection?.species?.name ?? null,
           currentWeightGrams,
           pureLiveSeedStatistics: readPureLiveSeedStatistics(test?.statistics),
           alreadyAssigned: assignedBagIds.has(bagId),
