@@ -44,7 +44,7 @@ export const BagBasket = ({
             transition={{ type: "spring", stiffness: 400, damping: 30 }}
             className="sticky top-4 z-50 mx-auto w-full max-w-3xl px-4"
           >
-            <div className="bg-background flex items-center gap-4 rounded-lg border p-3 shadow-lg">
+            <div className="bg-background flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border p-3 shadow-lg">
               <div className="relative shrink-0" id={BASKET_TARGET_ID}>
                 <motion.div
                   // The basket itself takes the delivery: a single settle as the
@@ -71,16 +71,16 @@ export const BagBasket = ({
                 </AnimatePresence>
               </div>
 
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-40">
                 {bags.length === 0 ? (
                   <p className="text-muted-foreground text-sm">
-                    Pick the bags you want to send.
+                    Expand a batch to pick bags.
                   </p>
                 ) : (
                   <>
                     <p className="text-sm font-medium tabular-nums">
                       {bags.length} bag{bags.length === 1 ? "" : "s"} ·{" "}
-                      {totalWeight}g
+                      {totalWeight} g
                     </p>
                     <div className="mt-1 flex flex-wrap gap-1">
                       <AnimatePresence initial={false}>
@@ -111,9 +111,9 @@ export const BagBasket = ({
                           >
                             {bag.batchCode ?? "—"}
                             <span className="text-muted-foreground tabular-nums">
-                              {bag.weightGrams}g
+                              {bag.weightGrams} g
                             </span>
-                            <X className="h-3 w-3 opacity-40 transition-opacity duration-150 ease-out group-hover:opacity-100" />
+                            <X className="h-3 w-3 opacity-70 transition-opacity duration-150 ease-out group-hover:opacity-100" />
                           </motion.button>
                         ))}
                       </AnimatePresence>
@@ -122,7 +122,7 @@ export const BagBasket = ({
                 )}
               </div>
 
-              <div className="flex shrink-0 gap-2">
+              <div className="ml-auto flex flex-wrap justify-end gap-2">
                 <Button variant="ghost" size="sm" onClick={cancelSelection}>
                   Cancel
                 </Button>

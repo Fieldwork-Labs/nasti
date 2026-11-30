@@ -73,7 +73,7 @@ const CountBadge = ({ count }: { count: number }) => (
 )
 
 const UserMenu = () => {
-  const { logout, isAdmin, user, organisation, hasPermission } = useUserStore()
+  const { logout, isAdmin, user, hasPermission } = useUserStore()
   const navigate = useNavigate()
   // Only Admins are sent incoming requests, so this is 0 for everyone else.
   const { data: transfers } = useTransferLinkRequests()
@@ -123,7 +123,7 @@ const UserMenu = () => {
         {isAdmin && (
           <>
             <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>
-              <SettingsIcon className="mr-2 h-4 w-4" /> {organisation?.name}
+              <SettingsIcon className="mr-2 h-4 w-4" /> Organisation settings
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => navigate({ to: "/species" })}>
               <LeafIcon className="mr-2 h-4 w-4" /> Species

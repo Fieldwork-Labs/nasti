@@ -44,6 +44,7 @@ import {
 } from "@/hooks/useBatches"
 import { useBatchTests } from "@/hooks/useBatchTests"
 import { useReceivedBatchSources } from "@/hooks/useTransfers"
+import { useReservedBagCount } from "@/components/transfers/TransferBadges"
 import useUserStore from "@/store/userStore"
 import { TaxonName } from "@nasti/common"
 import type { QualityTest } from "@nasti/common/types"
@@ -115,6 +116,7 @@ export const BatchTestHistory = ({
     batch.id,
   )
   const hasTests = tests?.length && tests.length > 0
+  const { data: receivedSources } = useReceivedBatchSources()
   const { data: parentTests, isPending: isPendingParentTests } = useBatchTests(
     !hasTests && history?.parent_batch_id
       ? history?.parent_batch_id
@@ -144,6 +146,10 @@ export const BatchTestHistory = ({
         <div className="h-4 w-1/4 rounded bg-gray-200"></div>
       </div>
     )
+
+  // A received batch lists the tests that came with it under Provenance, so an
+  // empty box above them would read as a contradiction.
+  if (displayTests.length === 0 && receivedSources?.has(batch.id)) return null
 
   return (
     <>
@@ -344,50 +350,61 @@ export const BatchDeleteButton = ({
   canDelete: boolean
   disabled?: boolean
   onDelete?: (batchId: string) => void
-}) => (
-  <TooltipProvider>
-    <Tooltip>
-      <AlertDialog>
-        <TooltipTrigger asChild>
-          <AlertDialogTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={disabled || !canDelete}
-              className="cursor-pointer text-red-600 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-              title={canDelete ? "Delete" : "Cannot delete batch"}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          </AlertDialogTrigger>
-        </TooltipTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete Batch</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to delete this batch? This action cannot be
-              undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => onDelete?.(batchId)}
-              className="bg-red-600 hover:bg-red-700"
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      {!canDelete && (
-        <TooltipContent>
-          Cannot delete: batch has splits, merges, or processing events
-        </TooltipContent>
-      )}
-    </Tooltip>
-  </TooltipProvider>
-)
+}) => {
+  // Deleting removes every bag, including one reserved for a pending transfer.
+  const hasReservedBag = useReservedBagCount(batchId) > 0
+  const blockedReason = hasReservedBag
+    ? "Can't delete: a bag is reserved for transfer"
+    : !canDelete
+      ? "Cannot delete: batch has splits, merges, or processing events"
+      : null
+
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <AlertDialog>
+          {/* A disabled button takes no pointer events, so the wrapper is what
+              shows the reason. */}
+          <TooltipTrigger asChild>
+            <span>
+              <AlertDialogTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={disabled || blockedReason !== null}
+                  className="cursor-pointer text-red-600 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:text-gray-500 disabled:opacity-50"
+                  aria-label={blockedReason ?? "Delete"}
+                  title={blockedReason === null ? "Delete" : undefined}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </AlertDialogTrigger>
+            </span>
+          </TooltipTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete Batch</AlertDialogTitle>
+              <AlertDialogDescription>
+                Are you sure you want to delete this batch? This action cannot
+                be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => onDelete?.(batchId)}
+                className="bg-red-600 hover:bg-red-700"
+              >
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        {blockedReason && <TooltipContent>{blockedReason}</TooltipContent>}
+      </Tooltip>
+    </TooltipProvider>
+  )
+}
 
 // =============================================================================
 // Batch Row Data Hook
@@ -547,12 +564,13 @@ const BatchDetailsContent = ({
             {batch.weights?.current_weight ? (
               <>
                 <div>Current: {batch.weights.current_weight}g</div>
-                {batch.weights.current_weight !==
-                  batch.weights.original_weight && (
-                  <div className="text-muted-foreground">
-                    Original: {batch.weights.original_weight}g
-                  </div>
-                )}
+                {batch.weights.original_weight != null &&
+                  batch.weights.current_weight !==
+                    batch.weights.original_weight && (
+                    <div className="text-muted-foreground">
+                      Original: {batch.weights.original_weight}g
+                    </div>
+                  )}
               </>
             ) : (
               batch.weight_grams && <div>{batch.weight_grams}g</div>
@@ -602,7 +620,7 @@ const BatchDetailsContent = ({
 export const WeightCell = ({ batch }: { batch: BatchType }) => (
   <div className="flex flex-col items-end gap-0.5">
     <span className="text-sm font-medium">{batch.weights?.current_weight}</span>
-    {batch.weights &&
+    {batch.weights?.original_weight != null &&
       batch.weights.current_weight !== batch.weights.original_weight && (
         <span className="text-muted-foreground text-xs">
           of {batch.weights.original_weight}

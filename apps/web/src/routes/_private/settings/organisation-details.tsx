@@ -47,7 +47,6 @@ function OrganisationFormPage() {
       <div>
         <h4 className="mb-2 text-xl font-bold">Edit Organisation Details</h4>
       </div>
-      {isAdmin && <AcceptTransfersSetting />}
       <form onSubmit={handleSubmit} className="flex flex-col gap-2">
         <FormField
           label="Organisation Name"
@@ -92,7 +91,8 @@ function OrganisationFormPage() {
 
         <div className="flex gap-2">
           <Button
-            variant={"secondary"}
+            type="button"
+            variant="outline"
             className="w-full cursor-pointer"
             onClick={() => navigate({ to: "/settings" })}
           >
@@ -107,6 +107,12 @@ function OrganisationFormPage() {
           </Button>
         </div>
       </form>
+      {/* Outside the form: the switch saves itself, so Save doesn't cover it. */}
+      {isAdmin && (
+        <div className="mt-4 border-t pt-4">
+          <AcceptTransfersSetting />
+        </div>
+      )}
     </div>
   )
 }

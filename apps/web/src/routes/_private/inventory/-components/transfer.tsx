@@ -11,7 +11,17 @@ import {
 import { Button } from "@nasti/ui/button"
 import { Card } from "@nasti/ui/card"
 import { useToast } from "@nasti/ui/hooks"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@nasti/ui/select"
 import { Textarea } from "@nasti/ui/textarea"
+import { ToastAction } from "@nasti/ui/toast"
 import { cn } from "@nasti/ui/utils"
 import { useNavigate } from "@tanstack/react-router"
 import { ArrowLeft, ShoppingBasket, TriangleAlert, X } from "lucide-react"
@@ -55,6 +65,7 @@ export const TransferPage = () => {
   const basketBags = useBasketBags()
   const removeBag = useBagBasketStore((state) => state.removeBag)
   const clearBasket = useBagBasketStore((state) => state.clear)
+  const enterSelection = useBagBasketStore((state) => state.enterSelection)
 
   const subBatchIds = useMemo(
     () => basketBags.map((bag) => bag.subBatchId),
@@ -123,6 +134,17 @@ export const TransferPage = () => {
   const unlinked = directory.filter((org) => !org.is_linked)
   const recipient = directory.find((org) => org.id === recipientOrgId)
 
+  // An unlinked recipient has to accept first, so this sends a request rather
+  // than transferring straight away.
+  const isRequest = recipient !== undefined && !recipient.is_linked
+  const joinsRequest = isRequest && recipient.has_pending_request
+  const actionLabel = joinsRequest
+    ? "Add to request"
+    : isRequest
+      ? "Send request"
+      : null
+  const pendingLabel = isRequest ? "Sending…" : "Transferring…"
+
   const canSend =
     Boolean(recipient) &&
     sendableRows.length > 0 &&
@@ -165,8 +187,16 @@ export const TransferPage = () => {
       toast({
         description:
           result.transfer.status === "completed"
-            ? `Transferred to ${recipientName}`
-            : `Link request sent to ${recipientName}; bags reserved until they accept`,
+            ? `Transferred ${totalWeight} g to ${recipientName}`
+            : `Request sent to ${recipientName}. ${totalWeight} g reserved.`,
+        action: (
+          <ToastAction
+            altText="View transfers"
+            onClick={() => navigate({ to: "/settings/transfer-partners" })}
+          >
+            View
+          </ToastAction>
+        ),
       })
       // Only the bags that went; skipped ones stay in the basket.
       if (blockedRows.length === 0) {
@@ -176,12 +206,9 @@ export const TransferPage = () => {
       }
       requestRef.current = null
       backToInventory()
-    } catch (error) {
-      toast({
-        variant: "destructive",
-        description:
-          error instanceof Error ? error.message : "Failed to transfer bags",
-      })
+    } catch {
+      // Shown under the recipient picker from `sendBags.error`. Confirming
+      // again reuses the request ID, so a retry can't send twice.
     } finally {
       setConfirmOpen(false)
     }
@@ -192,11 +219,15 @@ export const TransferPage = () => {
       <div className="container mx-auto p-6">
         <Card className="p-8 text-center">
           <ShoppingBasket className="text-muted-foreground mx-auto mb-3 h-10 w-10" />
-          <h2 className="mb-1 text-lg font-semibold">Your basket is empty</h2>
-          <p className="text-muted-foreground mb-4">
-            Pick some bags from the inventory to transfer.
-          </p>
-          <Button onClick={backToInventory}>Back to inventory</Button>
+          <h2 className="mb-4 text-lg font-semibold">Your basket is empty</h2>
+          <Button
+            onClick={() => {
+              enterSelection()
+              backToInventory()
+            }}
+          >
+            Choose bags
+          </Button>
         </Card>
       </div>
     )
@@ -205,36 +236,37 @@ export const TransferPage = () => {
   const bagCountLabel = `${sendableRows.length} bag${sendableRows.length === 1 ? "" : "s"}`
 
   return (
-    <div className="container mx-auto space-y-6 p-6">
+    <div className="container mx-auto space-y-6 p-4 sm:p-6">
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="sm" onClick={backToInventory}>
           <ArrowLeft className="mr-1 h-4 w-4" />
           Back
         </Button>
-        <div>
-          <h1 className="text-3xl font-bold">Transfer bags</h1>
-          <p className="text-muted-foreground">
-            Give seed to another organisation. They become its owner.
-          </p>
-        </div>
+        <h1 className="text-3xl font-bold">Transfer bags</h1>
       </div>
 
-      <Card className="overflow-hidden">
+      <Card className="overflow-x-auto">
         {isLoading ? (
           <div className="h-24 animate-pulse" />
         ) : (
+          // On a phone the bag details fold into the first column, so the
+          // weight field and remove button stay on screen.
           <table className="w-full">
             <thead className="bg-muted/50">
               <tr>
-                <th className="px-4 py-3 text-left font-semibold">Batch</th>
-                <th className="px-4 py-3 text-left font-semibold">Bag</th>
-                <th className="px-4 py-3 text-right font-semibold">
+                <th className="px-3 py-3 text-left font-semibold sm:px-4">
+                  Batch
+                </th>
+                <th className="hidden px-4 py-3 text-left font-semibold sm:table-cell">
+                  Bag
+                </th>
+                <th className="hidden px-4 py-3 text-right font-semibold sm:table-cell">
                   In bag (g)
                 </th>
-                <th className="px-4 py-3 text-right font-semibold">
+                <th className="px-3 py-3 text-right font-semibold sm:px-4">
                   Sending (g)
                 </th>
-                <th className="w-10 px-4 py-3" />
+                <th className="w-10 px-1 py-3 sm:px-4" />
               </tr>
             </thead>
             <tbody>
@@ -242,49 +274,64 @@ export const TransferPage = () => {
                 const { bag, sending, reservedFor } = row
                 const blocked = isBlocked(row)
                 const invalid = !blocked && sending.kind === "invalid"
+                const raw = sampleWeights[bag.subBatchId] ?? ""
+                const errorId = `sending-error-${bag.subBatchId}`
 
                 return (
-                  <tr
-                    key={bag.subBatchId}
-                    className={cn("border-b", blocked && "opacity-50")}
-                  >
-                    <td className="px-4 py-3 text-sm">
-                      <div className="font-mono">{bag.batchCode ?? "—"}</div>
+                  <tr key={bag.subBatchId} className="border-b align-top">
+                    <td className="px-3 py-3 text-sm sm:px-4">
+                      <div className="break-all font-mono">
+                        {bag.batchCode ?? "—"}
+                      </div>
                       {bag.speciesName && (
                         <TaxonName
                           name={bag.speciesName}
                           className="text-muted-foreground block text-xs"
                         />
                       )}
+                      <div className="text-muted-foreground text-xs sm:hidden">
+                        {[
+                          `${bag.currentWeightGrams} g in bag`,
+                          bag.containerName,
+                          bag.note,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
                       <ReceivedBatchBadge
                         batchId={bag.batchId}
                         className="mt-1"
                       />
                       {blocked && (
-                        <div className="text-muted-foreground text-xs">
+                        <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                          Skipped:{" "}
                           {reservedFor !== null
-                            ? `Reserved for transfer to ${reservedFor}`
-                            : "Out for testing"}
+                            ? `reserved for ${reservedFor}`
+                            : "out for testing"}
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-sm">
-                      <div>{bag.containerName ?? "Unlabelled"}</div>
+                    <td className="hidden px-4 py-3 text-sm sm:table-cell">
+                      {bag.containerName && <div>{bag.containerName}</div>}
                       {bag.note && (
-                        <div className="text-muted-foreground text-xs">
-                          {bag.note}
-                        </div>
+                        <div className="text-muted-foreground">{bag.note}</div>
+                      )}
+                      {!bag.containerName && !bag.note && (
+                        <div className="text-muted-foreground">Unlabelled</div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums">
+                    <td className="hidden px-4 py-3 text-right tabular-nums sm:table-cell">
                       {bag.currentWeightGrams}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-3 py-3 text-right sm:px-4">
                       <input
                         type="number"
                         inputMode="decimal"
+                        aria-label={`Grams to send from ${bag.batchCode ?? "bag"}`}
+                        aria-invalid={invalid}
+                        aria-describedby={invalid ? errorId : undefined}
                         disabled={blocked}
-                        value={sampleWeights[bag.subBatchId] ?? ""}
+                        value={raw}
                         placeholder={String(bag.currentWeightGrams)}
                         onChange={(event) =>
                           setSampleWeights((prev) => ({
@@ -293,17 +340,28 @@ export const TransferPage = () => {
                           }))
                         }
                         className={cn(
-                          "w-24 rounded border px-2 py-1 text-right tabular-nums",
-                          invalid && "border-destructive",
+                          "bg-background w-20 rounded border px-2 py-1 text-right tabular-nums disabled:opacity-50 sm:w-24",
+                          invalid && "border-red-600 dark:border-red-400",
                         )}
                       />
+                      {invalid && (
+                        <p
+                          id={errorId}
+                          className="mt-1 text-xs text-red-700 dark:text-red-400"
+                        >
+                          {Number(raw) > bag.currentWeightGrams
+                            ? `Max ${bag.currentWeightGrams} g`
+                            : "Must be over 0 g"}
+                        </p>
+                      )}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-1 py-3 sm:px-4">
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => removeBag(bag.subBatchId)}
                         title="Remove from basket"
+                        aria-label="Remove from basket"
                       >
                         <X className="h-4 w-4" />
                       </Button>
@@ -314,11 +372,13 @@ export const TransferPage = () => {
             </tbody>
             <tfoot className="bg-muted/30">
               <tr>
-                <td colSpan={3} className="px-4 py-3 font-semibold">
+                <td className="px-3 py-3 font-semibold sm:px-4">
                   {bagCountLabel}
                 </td>
-                <td className="px-4 py-3 text-right font-semibold tabular-nums">
-                  {totalWeight}
+                <td className="hidden sm:table-cell" />
+                <td className="hidden sm:table-cell" />
+                <td className="px-3 py-3 text-right font-semibold tabular-nums sm:px-4">
+                  {hasWeightError ? "—" : `${totalWeight} g`}
                 </td>
                 <td />
               </tr>
@@ -328,14 +388,10 @@ export const TransferPage = () => {
       </Card>
 
       {unavailableBags.length > 0 && (
-        <div className="flex items-start gap-2 rounded border border-orange-300 bg-orange-50 p-3 text-sm text-orange-800">
+        <div className="flex items-start gap-2 rounded border border-amber-500 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
-            <p>
-              No longer available, so not included. Sent for testing,
-              transferred or used up since you picked{" "}
-              {unavailableBags.length === 1 ? "it" : "them"}:
-            </p>
+            <p>No longer available, so not included:</p>
             <ul className="mt-1 space-y-1">
               {unavailableBags.map((bag) => (
                 <li key={bag.subBatchId} className="flex items-center gap-2">
@@ -347,7 +403,7 @@ export const TransferPage = () => {
                     className="underline"
                     onClick={() => removeBag(bag.subBatchId)}
                   >
-                    Remove
+                    Dismiss
                   </button>
                 </li>
               ))}
@@ -356,24 +412,7 @@ export const TransferPage = () => {
         </div>
       )}
 
-      {blockedRows.length > 0 && (
-        <div className="flex items-start gap-2 rounded border border-orange-300 bg-orange-50 p-3 text-sm text-orange-800">
-          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>
-            {blockedRows.length} bag{blockedRows.length === 1 ? " is" : "s are"}{" "}
-            reserved or out for testing and will be skipped.
-          </p>
-        </div>
-      )}
-
-      {hasWeightError && (
-        <p className="text-destructive text-sm">
-          A sending weight is more than its bag holds, or is not a number. Clear
-          the field to send the whole bag.
-        </p>
-      )}
-
-      <Card className="space-y-4 p-6">
+      <Card className="space-y-4 p-4 sm:p-6">
         <div>
           <label
             htmlFor="transfer-recipient"
@@ -381,44 +420,65 @@ export const TransferPage = () => {
           >
             Recipient organisation
           </label>
-          <select
-            id="transfer-recipient"
-            value={recipientOrgId}
-            onChange={(event) => setRecipientOrgId(event.target.value)}
-            className="w-full max-w-md rounded border px-3 py-2"
-          >
-            <option value="">Choose an organisation…</option>
-            {linked.length > 0 && (
-              <optgroup label="Linked organisations">
-                {linked.map((org) => (
-                  <option key={org.id} value={org.id}>
-                    {org.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {unlinked.length > 0 && (
-              <optgroup label="Not yet linked (link request needed)">
-                {unlinked.map((org) => (
-                  <option key={org.id} value={org.id}>
-                    {org.name}
-                    {org.has_pending_request ? " (request pending)" : ""}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-          {!directoryLoading && directory.length === 0 && (
-            <p className="text-muted-foreground mt-1 text-sm">
+          {!directoryLoading && directory.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
               No organisations are accepting transfers yet.
             </p>
+          ) : (
+            <Select
+              // Empty when the chosen organisation has left the directory.
+              value={recipient ? recipient.id : ""}
+              onValueChange={(value) => {
+                setRecipientOrgId(value)
+                sendBags.reset()
+              }}
+              disabled={directoryLoading}
+            >
+              <SelectTrigger
+                id="transfer-recipient"
+                className="w-full max-w-md"
+              >
+                <SelectValue placeholder="Choose an organisation…" />
+              </SelectTrigger>
+              <SelectContent>
+                {linked.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>Linked</SelectLabel>
+                    {linked.map((org) => (
+                      <SelectItem key={org.id} value={org.id}>
+                        {org.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
+                {unlinked.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>Not linked yet</SelectLabel>
+                    {unlinked.map((org) => (
+                      <SelectItem key={org.id} value={org.id}>
+                        {org.name}
+                        {org.has_pending_request ? " (request pending)" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
+              </SelectContent>
+            </Select>
           )}
-          {recipient && !recipient.is_linked && (
-            <p className="mt-2 max-w-md text-sm text-orange-800">
-              You are not linked to {recipient.name}. A link request will be
-              sent and the bags reserved until they accept.
-              {recipient.has_pending_request &&
-                " A request to them is already pending; these bags will wait on it."}
+          {isRequest && (
+            <p className="mt-2 max-w-md text-sm text-amber-700 dark:text-amber-400">
+              {joinsRequest
+                ? "Joins your pending request."
+                : "Needs their approval."}{" "}
+              Bags are reserved until they accept.
+            </p>
+          )}
+          {sendBags.isError && (
+            <p
+              role="alert"
+              className="mt-2 max-w-md text-sm text-red-700 dark:text-red-400"
+            >
+              {sendBags.error.message}
             </p>
           )}
         </div>
@@ -439,19 +499,14 @@ export const TransferPage = () => {
           />
         </div>
 
-        {sendBags.isError && (
-          <p className="text-destructive text-sm">
-            {sendBags.error.message}. You can confirm again to retry; the
-            transfer will not be sent twice.
-          </p>
-        )}
-
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={backToInventory}>
             Keep choosing
           </Button>
           <Button disabled={!canSend} onClick={() => setConfirmOpen(true)}>
-            {sendBags.isPending ? "Transferring…" : `Transfer ${bagCountLabel}`}
+            {sendBags.isPending
+              ? pendingLabel
+              : (actionLabel ?? `Transfer ${bagCountLabel}`)}
           </Button>
         </div>
       </Card>
@@ -460,23 +515,16 @@ export const TransferPage = () => {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Transfer {bagCountLabel} to {recipient?.name}?
+              {joinsRequest
+                ? `Add ${totalWeight} g to your request to ${recipient.name}?`
+                : isRequest
+                  ? `Send ${totalWeight} g to ${recipient.name}?`
+                  : `Transfer ${totalWeight} g to ${recipient?.name}?`}
             </AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="space-y-2">
-                <p>
-                  {totalWeight}g of seed will be transferred. This is permanent:{" "}
-                  {recipient?.name} becomes the owner and you cannot get the
-                  seed back.
-                </p>
-                {recipient && !recipient.is_linked && (
-                  <p>
-                    They are not linked to you yet, so a link request will be
-                    sent and the bags reserved until they accept. Until then you
-                    can cancel the transfer, and that is the only way back.
-                  </p>
-                )}
-              </div>
+            <AlertDialogDescription>
+              {isRequest
+                ? `${bagCountLabel} will be reserved until they accept, then it's theirs permanently. You can cancel until then.`
+                : `${bagCountLabel}. This is permanent.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -487,9 +535,14 @@ export const TransferPage = () => {
                 void handleConfirm()
               }}
               disabled={sendBags.isPending}
-              className="bg-red-600 hover:bg-red-700"
+              // Red only when ownership changes as soon as this is clicked.
+              className={cn(
+                !isRequest && "bg-red-600 text-white hover:bg-red-700",
+              )}
             >
-              {sendBags.isPending ? "Transferring…" : "Transfer permanently"}
+              {sendBags.isPending
+                ? pendingLabel
+                : (actionLabel ?? "Transfer permanently")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -80,7 +80,7 @@ function SettingsDashboard() {
   if (isTestingProvider) {
     settingsCards.push({
       title: "Organisation Links",
-      description: "Manage link requests and connections",
+      description: "Seed testing requests and connections",
       icon: Building2,
       href: "/settings/testing-orgs",
       color: "bg-teal-500",
@@ -98,7 +98,7 @@ function SettingsDashboard() {
 
   settingsCards.push({
     title: "Transfers",
-    description: "Manage incoming requests, pending transfers and partners",
+    description: "Change seed ownership between organisations",
     icon: Send,
     href: "/settings/transfer-partners",
     color: "bg-indigo-500",

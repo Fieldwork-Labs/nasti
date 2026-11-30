@@ -231,12 +231,12 @@ const SubBatchesTableRow = ({
         // this has to be interruptible when someone picks and unpicks quickly.
         "transition-[background-color,border-color,opacity,scale] duration-150 ease-out",
         isMerging && !isReserved && "hover:bg-muted/50 cursor-pointer",
-        isMerging && isReserved && "opacity-50",
         selectedForMerge.includes(sb.id) &&
           "bg-primary/10 border-primary border",
         isSelectable && "hover:bg-muted/50 cursor-pointer active:scale-[0.96]",
         isInBasket && "bg-primary/10 border-primary border",
-        isSelecting && !isSelectable && "opacity-50",
+        ((isMerging && isReserved) || (isSelecting && !isSelectable)) &&
+          "text-muted-foreground",
       )}
       title={reservedReason}
       onClick={() => {

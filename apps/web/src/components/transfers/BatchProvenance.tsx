@@ -122,17 +122,21 @@ export const BatchProvenance = ({ batchId }: { batchId: string }) => {
   } = useReceivedBatchProvenance(batchId)
   const { data: storage } = useReceivedBatchStorageHistory(batchId)
   const { data: note } = useReceivedBatchNote(batchId)
+  // The organisation that sent at a given hop, which is also where the storage
+  // for that hop happened.
+  const senderAt = (hop: number) =>
+    provenance?.chain.find((entry) => entry.hop === hop)?.sender_org_name
 
   return (
     <div className="flex flex-col gap-3 rounded-sm border border-gray-400 p-2">
       <span className="text-sm font-semibold">Provenance</span>
 
       {note && (
-        <div className="space-y-1 text-sm">
+        <div className="space-y-1 border-l-4 border-sky-500 pl-3 text-sm">
           <span className="font-medium">
             Note from {provenance?.chain[0]?.sender_org_name ?? "the sender"}
           </span>
-          <p className="text-muted-foreground whitespace-pre-line">{note}</p>
+          <p className="whitespace-pre-line">{note}</p>
         </div>
       )}
 
@@ -191,35 +195,37 @@ export const BatchProvenance = ({ batchId }: { batchId: string }) => {
                 No transfers recorded
               </div>
             ) : (
+              // Oldest first, so the route reads top to bottom. Hop 0 is the
+              // send that brought the seed here; each earlier hop went to the
+              // sender of the one after it.
               <ol className="space-y-1">
-                {provenance.chain.map((hop) => (
-                  <li key={hop.hop} className="flex items-center gap-2 text-sm">
-                    <Calendar className="h-4 w-4" />
-                    <span className="font-mono">
-                      {formatDate(hop.transferred_at)}
-                    </span>
-                    <span>
-                      {hop.hop === 0 ? "Sent by" : "Earlier sent by"}{" "}
-                      <span className="font-semibold">
-                        {hop.sender_org_name}
+                {[...provenance.chain]
+                  .sort((a, b) => b.hop - a.hop)
+                  .map((hop) => (
+                    <li
+                      key={hop.hop}
+                      className="flex flex-wrap items-center gap-2 text-sm"
+                    >
+                      <Calendar className="h-4 w-4" />
+                      <span className="font-mono">
+                        {formatDate(hop.transferred_at)}
                       </span>
-                    </span>
-                  </li>
-                ))}
+                      <span>
+                        <span className="font-semibold">
+                          {hop.sender_org_name}
+                        </span>{" "}
+                        → {senderAt(hop.hop - 1) ?? "you"}
+                      </span>
+                    </li>
+                  ))}
               </ol>
             )}
           </div>
 
           <div className="space-y-1">
-            <span className="text-sm font-medium">Test results</span>
-            <div className="text-muted-foreground text-xs">
-              Latest result of each test type, as captured when the seed was
-              transferred.
-            </div>
+            <span className="text-sm font-medium">Tests before transfer</span>
             {provenance.tests.length === 0 ? (
-              <div className="text-muted-foreground text-xs">
-                No test results were captured
-              </div>
+              <div className="text-muted-foreground text-xs">None</div>
             ) : (
               <ul className="bg-muted/20 space-y-2 rounded-lg p-3">
                 {provenance.tests.map((test) => (
@@ -250,9 +256,7 @@ export const BatchProvenance = ({ batchId }: { batchId: string }) => {
       <div className="space-y-1">
         <span className="text-sm font-medium">Storage before transfer</span>
         {!storage || storage.length === 0 ? (
-          <div className="text-muted-foreground text-xs">
-            No storage periods were captured
-          </div>
+          <div className="text-muted-foreground text-xs">None</div>
         ) : (
           <ul className="space-y-1">
             {storage.map((period) => {
@@ -263,9 +267,10 @@ export const BatchProvenance = ({ batchId }: { batchId: string }) => {
               return (
                 <li
                   key={`${period.hop}-${period.started_at}`}
-                  className="flex items-center gap-2 text-sm"
+                  className="flex flex-wrap items-center gap-2 text-sm"
                 >
                   <Calendar className="h-4 w-4" />
+                  {senderAt(period.hop) && <span>{senderAt(period.hop)}</span>}
                   <span className="font-mono">
                     {formatDate(period.started_at)} to{" "}
                     {formatDate(period.ended_at)}

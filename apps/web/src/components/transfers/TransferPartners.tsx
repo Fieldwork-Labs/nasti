@@ -21,10 +21,13 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@nasti/ui/alert-dialog"
+import { Badge } from "@nasti/ui/badge"
 import { Button } from "@nasti/ui/button"
 import { Card } from "@nasti/ui/card"
 import { useToast } from "@nasti/ui/hooks"
-import { Link } from "@tanstack/react-router"
+import { ToastAction } from "@nasti/ui/toast"
+import { cn } from "@nasti/ui/utils"
+import { Link, useNavigate } from "@tanstack/react-router"
 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, {
@@ -40,8 +43,31 @@ const bagLabel = (bag: {
 }) =>
   `${bag.species_name ?? "Unknown species"} · ${bag.collection_code ?? "No collection code"} · ${bag.weight_grams} g`
 
+const totalGrams = (bags: { weight_grams: number }[]) =>
+  bags.reduce((sum, bag) => sum + bag.weight_grams, 0)
+
+// A single bag already shows its weight on its own line, so only several
+// bags need a total.
+const bagsSummary = (bags: { weight_grams: number }[]) =>
+  bags.length > 1 ? `${bags.length} bags · ${totalGrams(bags)} g` : null
+
+const joinDetails = (...parts: (string | null)[]) =>
+  parts.filter(Boolean).join(" · ")
+
+const DESTRUCTIVE_ACTION = "bg-red-600 text-white hover:bg-red-700"
+
+const AMBER_BADGE =
+  "border-amber-500 bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+
 const EmptyState = ({ children }: { children: string }) => (
-  <p className="text-sm text-gray-500">{children}</p>
+  <p className="text-muted-foreground text-sm">{children}</p>
+)
+
+const Note = ({ children }: { children: string }) => (
+  <p className="whitespace-pre-line text-sm">
+    <span className="font-medium">Note: </span>
+    {children}
+  </p>
 )
 
 const IncomingRequestCard = ({
@@ -50,6 +76,8 @@ const IncomingRequestCard = ({
   request: IncomingTransferRequest
 }) => {
   const { toast } = useToast()
+  const navigate = useNavigate()
+  const { organisation } = useUserStore()
   const respond = useRespondTransferLinkRequest()
   const { data: notesByTransfer } = useIncomingTransferNotes()
   // One request can carry several transfers, each with its own note.
@@ -63,11 +91,31 @@ const IncomingRequestCard = ({
   const handleRespond = async (accept: boolean) => {
     try {
       await respond.mutateAsync({ request_id: request.request_id, accept })
-      toast({
-        description: accept
-          ? `${request.requesting_org_name} can now send you seed`
-          : `Declined the request from ${request.requesting_org_name}`,
-      })
+      toast(
+        accept
+          ? {
+              description: `Received ${totalGrams(request.bags)} g from ${request.requesting_org_name}`,
+              action: (
+                <ToastAction
+                  altText="View received seed"
+                  onClick={() =>
+                    navigate({
+                      to: "/inventory",
+                      // A testing organisation's own seed is on its Owned view.
+                      search: organisation?.is_testing_provider
+                        ? { view: "owned" }
+                        : {},
+                    })
+                  }
+                >
+                  View
+                </ToastAction>
+              ),
+            }
+          : {
+              description: `Declined the request from ${request.requesting_org_name}`,
+            },
+      )
     } catch (error) {
       toast({
         variant: "destructive",
@@ -83,21 +131,24 @@ const IncomingRequestCard = ({
     <Card className="flex flex-col gap-3 p-4">
       <div>
         <h3 className="font-semibold">{request.requesting_org_name}</h3>
-        <p className="text-sm text-gray-500">
-          Requested {formatDate(request.created_at)} to send you seed
+        <p className="text-muted-foreground text-sm">
+          {joinDetails(
+            `Requested ${formatDate(request.created_at)}`,
+            bagsSummary(request.bags),
+          )}
         </p>
       </div>
-      <ul className="list-disc pl-5 text-sm">
+      <ul className="text-sm">
         {request.bags.map((bag) => (
           <li key={bag.transfer_id + bagLabel(bag)}>{bagLabel(bag)}</li>
         ))}
       </ul>
       {notes.map((entry) => (
-        <p key={entry.transferId} className="whitespace-pre-line text-sm">
-          <span className="font-medium">Note: </span>
-          {entry.note}
-        </p>
+        <Note key={entry.transferId}>{entry.note ?? ""}</Note>
       ))}
+      <p className="text-muted-foreground text-sm">
+        Accepting also lets them send you seed in future without asking.
+      </p>
       <div className="flex gap-2">
         <Button
           disabled={respond.isPending}
@@ -113,15 +164,19 @@ const IncomingRequestCard = ({
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Decline this request?</AlertDialogTitle>
+              <AlertDialogTitle>
+                Decline {request.requesting_org_name}?
+              </AlertDialogTitle>
               <AlertDialogDescription>
-                {request.requesting_org_name} will not be able to send you these
-                bags and will need to request again.
+                Their bags are released and the request is closed.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Keep request</AlertDialogCancel>
-              <AlertDialogAction onClick={() => handleRespond(false)}>
+              <AlertDialogAction
+                onClick={() => handleRespond(false)}
+                className={DESTRUCTIVE_ACTION}
+              >
                 Decline
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -135,11 +190,12 @@ const IncomingRequestCard = ({
 const OutgoingTransferCard = ({ transfer }: { transfer: OutgoingTransfer }) => {
   const { toast } = useToast()
   const cancel = useCancelOwnershipTransfer()
+  const description = `${totalGrams(transfer.items)} g to ${transfer.recipient_org_name}`
 
   const handleCancel = async () => {
     try {
       await cancel.mutateAsync(transfer.transfer_id)
-      toast({ description: "Transfer cancelled" })
+      toast({ description: `Cancelled ${description}` })
     } catch (error) {
       toast({
         variant: "destructive",
@@ -152,17 +208,25 @@ const OutgoingTransferCard = ({ transfer }: { transfer: OutgoingTransfer }) => {
   return (
     <Card className="flex flex-col gap-3 p-4">
       <div>
-        <h3 className="font-semibold">To {transfer.recipient_org_name}</h3>
-        <p className="text-sm text-gray-500">
-          Sent {formatDate(transfer.created_at)}, waiting for them to accept
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-semibold">To {transfer.recipient_org_name}</h3>
+          <Badge variant="outline" className={AMBER_BADGE}>
+            Waiting
+          </Badge>
+        </div>
+        <p className="text-muted-foreground text-sm">
+          {joinDetails(
+            `Sent ${formatDate(transfer.created_at)}`,
+            bagsSummary(transfer.items),
+          )}
         </p>
-        {transfer.notes && <p className="mt-1 text-sm">{transfer.notes}</p>}
       </div>
-      <ul className="list-disc pl-5 text-sm">
+      <ul className="text-sm">
         {transfer.items.map((item) => (
           <li key={item.sub_batch_id}>{bagLabel(item)}</li>
         ))}
       </ul>
+      {transfer.notes && <Note>{transfer.notes}</Note>}
       <div>
         <AlertDialog>
           <AlertDialogTrigger asChild>
@@ -172,15 +236,17 @@ const OutgoingTransferCard = ({ transfer }: { transfer: OutgoingTransfer }) => {
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Cancel this transfer?</AlertDialogTitle>
+              <AlertDialogTitle>Cancel {description}?</AlertDialogTitle>
               <AlertDialogDescription>
-                The bags will be released back to you and{" "}
-                {transfer.recipient_org_name} will not receive them.
+                The bags are released back to you.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Keep transfer</AlertDialogCancel>
-              <AlertDialogAction onClick={handleCancel}>
+              <AlertDialogAction
+                onClick={handleCancel}
+                className={DESTRUCTIVE_ACTION}
+              >
                 Cancel transfer
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -197,25 +263,21 @@ const IncomingRequests = ({ data }: { data: TransferLinkRequests }) => {
   return (
     <>
       {organisation?.accepts_transfers === false && (
-        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          Your organisation is not accepting transfers, so others cannot find
-          you in the directory. You can change this in{" "}
+        <div className="rounded-md border border-amber-500 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          You are not accepting transfers.{" "}
           <Link
             to="/settings/organisation-details"
             className="font-medium underline"
           >
-            organisation details
+            Turn on
           </Link>
-          .
         </div>
       )}
 
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-semibold">Incoming requests</h2>
         {data.incoming_requests.length === 0 ? (
-          <EmptyState>
-            No organisations are waiting to send you seed.
-          </EmptyState>
+          <EmptyState>None</EmptyState>
         ) : (
           data.incoming_requests.map((request) => (
             <IncomingRequestCard key={request.request_id} request={request} />
@@ -236,16 +298,13 @@ const Partners = ({ data }: { data: TransferLinkRequests }) => {
         <div className="flex flex-col gap-2">
           <h3 className="font-semibold">You can send to</h3>
           {data.outgoing_links.length === 0 ? (
-            <EmptyState>
-              No partners yet. Partners appear here after they accept your first
-              transfer.
-            </EmptyState>
+            <EmptyState>None yet</EmptyState>
           ) : (
             <ul className="flex flex-col gap-1 text-sm">
               {data.outgoing_links.map((link) => (
                 <li key={link.recipient_org_name}>
                   {link.recipient_org_name}{" "}
-                  <span className="text-gray-500">
+                  <span className="text-muted-foreground">
                     since {formatDate(link.created_at)}
                   </span>
                 </li>
@@ -254,23 +313,23 @@ const Partners = ({ data }: { data: TransferLinkRequests }) => {
           )}
         </div>
         <div className="flex flex-col gap-2">
-          <h3 className="font-semibold">Can send to you</h3>
+          <div className="flex items-center gap-2">
+            <h3 className="font-semibold">Can send to you</h3>
+            {organisation?.accepts_transfers === false &&
+              data.incoming_links.length > 0 && (
+                <Badge variant="outline" className={AMBER_BADGE}>
+                  Paused
+                </Badge>
+              )}
+          </div>
           {data.incoming_links.length === 0 ? (
-            <EmptyState>
-              No organisations are approved to send you seed.
-            </EmptyState>
+            <EmptyState>None yet</EmptyState>
           ) : (
             <ul className="flex flex-col gap-1 text-sm">
-              {organisation?.accepts_transfers === false && (
-                <li className="text-amber-600">
-                  Paused while you are not accepting transfers. Turning
-                  transfers back on restores these partners.
-                </li>
-              )}
               {data.incoming_links.map((link) => (
                 <li key={link.sender_org_name}>
                   {link.sender_org_name}{" "}
-                  <span className="text-gray-500">
+                  <span className="text-muted-foreground">
                     since {formatDate(link.created_at)}
                   </span>
                 </li>
@@ -283,12 +342,25 @@ const Partners = ({ data }: { data: TransferLinkRequests }) => {
   )
 }
 
-const HISTORY_STATUS: Record<TransferHistoryEntry["status"], string> = {
-  completed: "Transferred",
-  declined: "Declined by them, nothing was transferred",
-  cancelled: "Cancelled, nothing was transferred",
-  recipient_stopped_accepting:
-    "Closed when they stopped accepting transfers, nothing was transferred",
+const HISTORY_STATUS: Record<
+  TransferHistoryEntry["status"],
+  { label: string; className: string }
+> = {
+  completed: {
+    label: "Transferred",
+    className:
+      "border-green-600 bg-green-50 text-green-800 dark:bg-green-950 dark:text-green-300",
+  },
+  declined: {
+    label: "Declined",
+    className:
+      "border-red-500 bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-300",
+  },
+  cancelled: { label: "Cancelled", className: "text-muted-foreground" },
+  recipient_stopped_accepting: {
+    label: "Recipient opted out",
+    className: "text-muted-foreground",
+  },
 }
 
 /**
@@ -304,37 +376,42 @@ const TransferHistory = () => {
       {isLoading ? (
         <EmptyState>Loading...</EmptyState>
       ) : error || !data ? (
-        <p className="text-destructive text-sm">
+        <p className="text-sm text-red-700 dark:text-red-400">
           {error?.message ?? "Failed to load transfer history"}
         </p>
       ) : data.length === 0 ? (
-        <EmptyState>You have not sent any transfers yet.</EmptyState>
+        <EmptyState>None yet</EmptyState>
       ) : (
-        data.map((entry) => (
-          <Card key={entry.transfer_id} className="flex flex-col gap-2 p-4">
-            <div>
-              <h3 className="font-semibold">To {entry.recipient_org_name}</h3>
-              <p className="text-sm text-gray-500">
-                {formatDate(entry.resolved_at ?? entry.created_at)} ·{" "}
-                {HISTORY_STATUS[entry.status]}
+        <Card className="divide-y">
+          {data.map((entry) => (
+            <div key={entry.transfer_id} className="flex flex-col gap-1 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold">To {entry.recipient_org_name}</h3>
+                <Badge
+                  variant="outline"
+                  className={cn(HISTORY_STATUS[entry.status].className)}
+                >
+                  {HISTORY_STATUS[entry.status].label}
+                </Badge>
+              </div>
+              <p className="text-muted-foreground text-sm">
+                {joinDetails(
+                  formatDate(entry.resolved_at ?? entry.created_at),
+                  bagsSummary(entry.items),
+                )}
               </p>
+              <ul className="text-sm">
+                {entry.items.map((item) => (
+                  <li key={item.sub_batch_id}>
+                    {item.species_name ?? "Unknown species"} ·{" "}
+                    {item.batch_code ?? "No batch code"} · {item.weight_grams} g
+                  </li>
+                ))}
+              </ul>
+              {entry.notes && <Note>{entry.notes}</Note>}
             </div>
-            <ul className="list-disc pl-5 text-sm">
-              {entry.items.map((item) => (
-                <li key={item.sub_batch_id}>
-                  {item.species_name ?? "Unknown species"} ·{" "}
-                  {item.batch_code ?? "No batch code"} · {item.weight_grams} g
-                </li>
-              ))}
-            </ul>
-            {entry.notes && (
-              <p className="whitespace-pre-line text-sm">
-                <span className="font-medium">Note: </span>
-                {entry.notes}
-              </p>
-            )}
-          </Card>
-        ))
+          ))}
+        </Card>
       )}
     </section>
   )
@@ -347,17 +424,17 @@ export const TransferPartners = () => {
   // The same level the server asks for to send or cancel a transfer.
   if (!hasPermission("inventory")) {
     return (
-      <p className="text-sm text-gray-500">
+      <p className="text-muted-foreground text-sm">
         You need inventory access to see transfers.
       </p>
     )
   }
 
-  if (isLoading) return <p className="text-sm text-gray-500">Loading...</p>
+  if (isLoading) return <EmptyState>Loading...</EmptyState>
 
   if (error || !data) {
     return (
-      <p className="text-destructive text-sm">
+      <p className="text-sm text-red-700 dark:text-red-400">
         {error?.message ?? "Failed to load transfers"}
       </p>
     )
@@ -370,9 +447,7 @@ export const TransferPartners = () => {
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-semibold">Pending outgoing transfers</h2>
         {data.outgoing_transfers.length === 0 ? (
-          <EmptyState>
-            You have no transfers waiting on another organisation.
-          </EmptyState>
+          <EmptyState>None</EmptyState>
         ) : (
           data.outgoing_transfers.map((transfer) => (
             <OutgoingTransferCard

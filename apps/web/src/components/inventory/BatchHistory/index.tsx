@@ -175,9 +175,7 @@ const TransferEventComponent = ({
     <div className="text-sm">
       {new Date(event.effective_at).toLocaleDateString()}
     </div>
-    <Badge variant={"outline"}>Transfer</Badge>
     <div className="text-sm">
-      Transferred{" "}
       <span className="font-mono font-semibold">{event.weight_grams} g</span> to{" "}
       <span className="font-semibold">{recipientName}</span>
     </div>
@@ -202,7 +200,7 @@ export const BatchTransferHistory = ({ batchId }: { batchId: string }) => {
 
   return (
     <div className="flex flex-col gap-2 rounded-sm border border-gray-400 p-2">
-      <span className="text-sm">Transfers</span>
+      <span className="text-sm">Outgoing transfers</span>
       {events.map((event) => (
         <TransferEventComponent
           key={event.id}

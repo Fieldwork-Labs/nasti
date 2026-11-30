@@ -40,9 +40,9 @@ export const AcceptTransfersSetting = () => {
         result.cancelled_transfer_ids.length
       toast({
         description: accepts
-          ? "Your organisation now accepts seed transfers"
+          ? "Seed transfers turned on"
           : closed > 0
-            ? "Seed transfers turned off. Pending incoming requests were closed."
+            ? "Seed transfers turned off and pending requests closed"
             : "Seed transfers turned off",
       })
     } catch (error) {
@@ -68,13 +68,9 @@ export const AcceptTransfersSetting = () => {
     <div className="flex items-start justify-between gap-4 rounded-md border p-3">
       <div className="flex flex-col gap-1">
         <label htmlFor="accepts-transfers" className="font-medium">
-          Accept seed transfers from other organisations
+          Accept seed transfers
         </label>
-        <p className="text-sm text-gray-500">
-          Turning this off closes pending incoming requests and releases the
-          bags reserved for them. Turning it back on restores partners you had
-          already accepted.
-        </p>
+        <p className="text-muted-foreground text-sm">Saves immediately</p>
       </div>
       <Switch
         id="accepts-transfers"
@@ -88,15 +84,17 @@ export const AcceptTransfersSetting = () => {
             <AlertDialogTitle>Stop accepting transfers?</AlertDialogTitle>
             <AlertDialogDescription>
               {pendingCount === 1
-                ? "1 organisation is waiting to send you seed."
-                : `${pendingCount} organisations are waiting to send you seed.`}{" "}
-              Their requests will be closed and the bags returned to them.
+                ? "1 pending request will be closed and its bags released to the sender."
+                : `${pendingCount} pending requests will be closed and their bags released to the senders.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep accepting</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void apply(false)}>
-              Turn off
+            <AlertDialogAction
+              onClick={() => void apply(false)}
+              className="bg-red-600 text-white hover:bg-red-700"
+            >
+              Turn off and close requests
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

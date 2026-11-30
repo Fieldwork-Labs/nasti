@@ -1293,7 +1293,7 @@ BEGIN
         jsonb_build_array(
           jsonb_build_object(
             'weight_grams', v_sample_weight,
-            'notes', 'Portion sent for transfer'
+            'notes', 'Split for transfer'
           )
         )
       );

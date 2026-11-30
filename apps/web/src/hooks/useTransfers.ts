@@ -462,6 +462,9 @@ export const useSendBagsForTransfer = () => {
       return data as SendBagsForTransferResult
     },
     onSuccess: () => invalidateTransferQueries(queryClient),
+    // A recipient that has since opted out should drop out of the picker.
+    onError: () =>
+      queryClient.invalidateQueries({ queryKey: transferKeys.directory() }),
   })
 }
 

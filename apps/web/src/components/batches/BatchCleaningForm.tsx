@@ -48,6 +48,7 @@ import {
 import { TaxonName } from "@nasti/common"
 import { usePersons } from "@/hooks/usePersons"
 import { useSubBatches } from "@/hooks/useSubBatches"
+import { useSubBatchReservations } from "@/hooks/useTransfers"
 import useUserStore from "@/store/userStore"
 import { DurationInput } from "@/components/collections/DurationInput"
 
@@ -178,10 +179,16 @@ const BatchCleaningFields = ({
     isEditing ? "" : batch.id,
   )
   const [selectedBagId, setSelectedBagId] = useState<string | null>(null)
+  // A bag reserved for a pending transfer can't be cleaned; the others can.
+  const { data: reservations } = useSubBatchReservations()
   const cleansBag = !isEditing && Boolean(bags?.length)
-  const bagToClean =
+  const isReservedBag = (bagId: string | null) =>
+    Boolean(bagId && reservations?.has(bagId))
+  const chosenBag =
     bags?.find((bag) => bag.id === selectedBagId) ??
     (bags?.length === 1 ? bags[0] : undefined)
+  const bagToClean =
+    chosenBag && !isReservedBag(chosenBag.id) ? chosenBag : undefined
   // LQ is collapsed by default once cleaned — most cleaning runs don't produce
   // a low quality output, so it's opt-in rather than always on screen.
   const [showLqOutput, setShowLqOutput] = useState(
@@ -469,9 +476,14 @@ const BatchCleaningFields = ({
                 </SelectTrigger>
                 <SelectContent>
                   {bags.map((bag, index) => (
-                    <SelectItem key={bag.id} value={bag.id ?? ""}>
+                    <SelectItem
+                      key={bag.id}
+                      value={bag.id ?? ""}
+                      disabled={isReservedBag(bag.id)}
+                    >
                       Bag {index + 1} ({bag.current_weight}g)
                       {bag.notes ? ` — ${bag.notes}` : ""}
+                      {isReservedBag(bag.id) ? " (reserved for transfer)" : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -479,7 +491,11 @@ const BatchCleaningFields = ({
             </div>
           )}
           {cleansBag && bags?.length === 1 && (
-            <p>Cleaning uses the whole bag ({bags[0].current_weight}g).</p>
+            <p>
+              {isReservedBag(bags[0].id)
+                ? "This bag is reserved for a transfer."
+                : `Cleaning uses the whole bag (${bags[0].current_weight}g).`}
+            </p>
           )}
         </div>
       </div>

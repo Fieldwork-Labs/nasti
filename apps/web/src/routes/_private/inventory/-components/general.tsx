@@ -248,7 +248,7 @@ export function InventoryPageGeneral() {
           {!isSelecting && (
             <Button onClick={enterSelection}>
               <ShoppingBasket className="mr-2 h-4 w-4" />
-              {hasTestingOrgLinks ? "Send or transfer bags" : "Transfer bags"}
+              {hasTestingOrgLinks ? "Choose bags" : "Transfer bags"}
             </Button>
           )}
         </div>

@@ -15,6 +15,7 @@ import type { BatchWithCurrentLocationAndSpecies } from "@/hooks/useBatches"
 import {
   RECEIVED_SEED_MIX_COMBINE_MESSAGE,
   ReceivedBatchBadge,
+  ReservedBagsBadge,
   useIsReceivedSeed,
 } from "@/components/transfers/TransferBadges"
 import { QualityTestModal } from "@/components/tests/QualityTestModal"
@@ -138,15 +139,24 @@ const NormalModeActions = ({
     )}
 
     {(onCombine || isReceivedSeed) && (
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={mergeDisabled || isReceivedSeed}
-        onClick={() => onCombine?.(batch)}
-        title={isReceivedSeed ? RECEIVED_SEED_MIX_COMBINE_MESSAGE : "Combine"}
+      // A disabled button takes no pointer events, so the wrapper carries the
+      // reason.
+      <span
+        title={isReceivedSeed ? RECEIVED_SEED_MIX_COMBINE_MESSAGE : undefined}
       >
-        <Combine className="h-4 w-4" />
-      </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={mergeDisabled || isReceivedSeed}
+          onClick={() => onCombine?.(batch)}
+          title={isReceivedSeed ? undefined : "Combine"}
+          aria-label={
+            isReceivedSeed ? RECEIVED_SEED_MIX_COMBINE_MESSAGE : "Combine"
+          }
+        >
+          <Combine className="h-4 w-4" />
+        </Button>
+      </span>
     )}
 
     {onOpenQualityTest && (
@@ -218,17 +228,29 @@ export const BatchTableRow = ({
   const hasActiveAssignment = activeAssignments.size > 0
 
   // Determine row styling based on mode
+  // Received seed says why it can't join, so keep the row readable.
+  const explainsCombine = mergeDisabled && isReceivedSeed
   const rowClassName = cn(
     combineMode?.isSelected &&
       combineMode?.canCombine &&
       "bg-accent/20 border-accent/40",
     mergeDisabled &&
+      !isReceivedSeed &&
       "bg-muted-foreground/20 text-primary-foreground/40 border-transparent",
+    explainsCombine && "text-muted-foreground",
     combineMode?.isInitiating && "bg-accent/40 border-accent/60",
   )
 
   // Determine which action buttons to show
   const renderActionButtons = () => {
+    if (explainsCombine) {
+      return (
+        <span className="text-xs" title={RECEIVED_SEED_MIX_COMBINE_MESSAGE}>
+          Received seed can't be combined
+        </span>
+      )
+    }
+
     if (combineMode?.canCombine && combineMode?.isActive) {
       return <MergeModeActions combineMode={combineMode} />
     }
@@ -267,6 +289,7 @@ export const BatchTableRow = ({
   const statusBadge = (
     <>
       <ReceivedBatchBadge batchId={batch.id} />
+      <ReservedBagsBadge batchId={batch.id} />
       {hasActiveAssignment && (
         <GeneralOrgAssignmentBadge
           assignments={[...activeAssignments.values()]}
