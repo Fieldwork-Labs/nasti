@@ -13,9 +13,11 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 import { AuthMiddleware } from "../_shared/jwt/default.ts"
 import {
   describeTransferredItems,
+  frontendUrl,
   getOrgAdminEmails,
   getUserEmail,
   sendEmail,
+  transferNoteParagraph,
   type TransferredItem,
 } from "../_shared/mailgun.ts"
 
@@ -73,7 +75,28 @@ const notifyAccepted = async (result: RespondTransferLinkRequestResult) => {
     if (items.length > 0) {
       const description = describeTransferredItems(items)
       const subject = `${result.requesting_org_name} transferred ${description} to you`
-      const text = `${result.requesting_org_name} transferred ${description} to ${result.recipient_org_name}.\n\nThe seed is now in your inventory in NASTI.\n\nRegards,\nNASTI Team`
+
+      // The result carries no notes, so read them from the transfers.
+      const { data: transfers, error: notesError } = await serviceClient
+        .from("ownership_transfer")
+        .select("notes")
+        .in(
+          "id",
+          result.completed_transfers.map((t) => t.transfer_id),
+        )
+        .order("created_at")
+      if (notesError) {
+        console.error("Failed to read transfer notes", notesError)
+      }
+      const note = transferNoteParagraph(
+        result.requesting_org_name,
+        (transfers ?? [])
+          .map((t) => t.notes as string | null)
+          .filter(Boolean)
+          .join("\n"),
+      )
+
+      const text = `${result.requesting_org_name} transferred ${description} to ${result.recipient_org_name}.\n\nThe seed is now in your inventory in NASTI.${note}\n\nRegards,\nNASTI Team`
       const adminEmails = await getOrgAdminEmails(
         serviceClient,
         result.recipient_org_id,
@@ -96,6 +119,32 @@ const notifyAccepted = async (result: RespondTransferLinkRequestResult) => {
         })
       }
     }
+  } catch (error) {
+    console.error("respond_transfer_link_request notification failed", error)
+  }
+}
+
+// Tells the person who asked that nothing moved. Best effort, like
+// notifyAccepted.
+const notifyDeclined = async (result: RespondTransferLinkRequestResult) => {
+  try {
+    if (!result.requested_by) return
+
+    const serviceClient = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+    )
+    const requesterEmail = await getUserEmail(
+      serviceClient,
+      result.requested_by,
+    )
+    if (!requesterEmail) return
+
+    await sendEmail({
+      to: requesterEmail,
+      subject: `${result.recipient_org_name} declined your transfer request`,
+      text: `${result.recipient_org_name} declined your transfer request. No seed was transferred and the bags are no longer reserved: ${frontendUrl("/settings/transfer-partners")}\n\nRegards,\nNASTI Team`,
+    })
   } catch (error) {
     console.error("respond_transfer_link_request notification failed", error)
   }
@@ -167,8 +216,12 @@ Deno.serve((r) =>
 
       const result = data as RespondTransferLinkRequestResult
 
-      if (result.accepted && !result.already_resolved) {
-        await notifyAccepted(result)
+      if (!result.already_resolved) {
+        if (result.accepted) {
+          await notifyAccepted(result)
+        } else {
+          await notifyDeclined(result)
+        }
       }
 
       return new Response(JSON.stringify(result), {

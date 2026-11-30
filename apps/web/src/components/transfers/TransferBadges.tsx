@@ -1,5 +1,6 @@
 import { Badge } from "@nasti/ui/badge"
 import { cn } from "@nasti/ui/utils"
+import { Link } from "@tanstack/react-router"
 import { ArrowDownToLine, Lock } from "lucide-react"
 
 import {
@@ -21,14 +22,22 @@ export const ReservedForTransferBadge = ({
   recipientOrgName: string
   className?: string
 }) => (
-  <Badge
-    variant="outline"
-    title={reservedTitle(recipientOrgName)}
-    className={cn("border-amber-500 bg-amber-50 text-amber-700", className)}
+  // Links to where the transfer can be cancelled. The click must not also
+  // toggle or select the row the badge sits in.
+  <Link
+    to="/settings/transfer-partners"
+    onClick={(event) => event.stopPropagation()}
+    className="w-fit"
   >
-    <Lock />
-    Reserved for transfer to {recipientOrgName}
-  </Badge>
+    <Badge
+      variant="outline"
+      title={reservedTitle(recipientOrgName)}
+      className={cn("border-amber-500 bg-amber-50 text-amber-700", className)}
+    >
+      <Lock />
+      Reserved for transfer to {recipientOrgName}
+    </Badge>
+  </Link>
 )
 
 export const ReceivedFromBadge = ({

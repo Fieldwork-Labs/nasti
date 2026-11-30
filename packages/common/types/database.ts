@@ -3307,6 +3307,13 @@ export type Database = {
           storage_sub_batch_count: number
         }[]
       }
+      fn_incoming_transfer_notes: {
+        Args: never
+        Returns: {
+          notes: string
+          transfer_id: string
+        }[]
+      }
       fn_list_transfer_link_requests: { Args: never; Returns: Json }
       fn_lock_batch_bags_for_consumption: {
         Args: { p_batch_ids: string[] }
@@ -3342,6 +3349,7 @@ export type Database = {
         Args: { p_result: Json }
         Returns: number
       }
+      fn_received_batch_note: { Args: { p_batch_id: string }; Returns: string }
       fn_received_batch_provenance: {
         Args: { p_batch_id: string }
         Returns: Json
@@ -3604,6 +3612,7 @@ export type Database = {
           name: string
         }[]
       }
+      fn_transfer_history: { Args: never; Returns: Json }
       fn_transfer_lock_pair: {
         Args: { p_recipient_org_id: string; p_sender_org_id: string }
         Returns: undefined

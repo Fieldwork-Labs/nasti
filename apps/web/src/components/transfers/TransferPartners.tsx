@@ -1,9 +1,13 @@
 import {
   useCancelOwnershipTransfer,
+  useIncomingTransferNotes,
   useRespondTransferLinkRequest,
+  useTransferHistory,
   useTransferLinkRequests,
   type IncomingTransferRequest,
   type OutgoingTransfer,
+  type TransferHistoryEntry,
+  type TransferLinkRequests,
 } from "@/hooks/useTransfers"
 import useUserStore from "@/store/userStore"
 import {
@@ -47,6 +51,14 @@ const IncomingRequestCard = ({
 }) => {
   const { toast } = useToast()
   const respond = useRespondTransferLinkRequest()
+  const { data: notesByTransfer } = useIncomingTransferNotes()
+  // One request can carry several transfers, each with its own note.
+  const notes = [...new Set(request.bags.map((bag) => bag.transfer_id))]
+    .map((transferId) => ({
+      transferId,
+      note: notesByTransfer?.get(transferId),
+    }))
+    .filter((entry) => Boolean(entry.note))
 
   const handleRespond = async (accept: boolean) => {
     try {
@@ -80,6 +92,12 @@ const IncomingRequestCard = ({
           <li key={bag.transfer_id + bagLabel(bag)}>{bagLabel(bag)}</li>
         ))}
       </ul>
+      {notes.map((entry) => (
+        <p key={entry.transferId} className="whitespace-pre-line text-sm">
+          <span className="font-medium">Note: </span>
+          {entry.note}
+        </p>
+      ))}
       <div className="flex gap-2">
         <Button
           disabled={respond.isPending}
@@ -173,30 +191,11 @@ const OutgoingTransferCard = ({ transfer }: { transfer: OutgoingTransfer }) => {
   )
 }
 
-export const TransferPartners = () => {
-  const { organisation, isAdmin } = useUserStore()
-  const { data, isLoading, error } = useTransferLinkRequests()
-
-  if (!isAdmin) {
-    return (
-      <p className="text-sm text-gray-500">
-        Only organisation admins can manage transfer partners.
-      </p>
-    )
-  }
-
-  if (isLoading) return <p className="text-sm text-gray-500">Loading...</p>
-
-  if (error || !data) {
-    return (
-      <p className="text-destructive text-sm">
-        {error?.message ?? "Failed to load transfer partners"}
-      </p>
-    )
-  }
+const IncomingRequests = ({ data }: { data: TransferLinkRequests }) => {
+  const { organisation } = useUserStore()
 
   return (
-    <div className="flex flex-col gap-8">
+    <>
       {organisation?.accepts_transfers === false && (
         <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           Your organisation is not accepting transfers, so others cannot find
@@ -223,6 +222,150 @@ export const TransferPartners = () => {
           ))
         )}
       </section>
+    </>
+  )
+}
+
+const Partners = ({ data }: { data: TransferLinkRequests }) => {
+  const { organisation } = useUserStore()
+
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-xl font-semibold">Partners</h2>
+      <div className="grid gap-6 md:grid-cols-2">
+        <div className="flex flex-col gap-2">
+          <h3 className="font-semibold">You can send to</h3>
+          {data.outgoing_links.length === 0 ? (
+            <EmptyState>
+              No partners yet. Partners appear here after they accept your first
+              transfer.
+            </EmptyState>
+          ) : (
+            <ul className="flex flex-col gap-1 text-sm">
+              {data.outgoing_links.map((link) => (
+                <li key={link.recipient_org_name}>
+                  {link.recipient_org_name}{" "}
+                  <span className="text-gray-500">
+                    since {formatDate(link.created_at)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="flex flex-col gap-2">
+          <h3 className="font-semibold">Can send to you</h3>
+          {data.incoming_links.length === 0 ? (
+            <EmptyState>
+              No organisations are approved to send you seed.
+            </EmptyState>
+          ) : (
+            <ul className="flex flex-col gap-1 text-sm">
+              {organisation?.accepts_transfers === false && (
+                <li className="text-amber-600">
+                  Paused while you are not accepting transfers. Turning
+                  transfers back on restores these partners.
+                </li>
+              )}
+              {data.incoming_links.map((link) => (
+                <li key={link.sender_org_name}>
+                  {link.sender_org_name}{" "}
+                  <span className="text-gray-500">
+                    since {formatDate(link.created_at)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+const HISTORY_STATUS: Record<TransferHistoryEntry["status"], string> = {
+  completed: "Transferred",
+  declined: "Declined by them, nothing was transferred",
+  cancelled: "Cancelled, nothing was transferred",
+  recipient_stopped_accepting:
+    "Closed when they stopped accepting transfers, nothing was transferred",
+}
+
+/**
+ * The sender's record of closed transfers. It is separate from batch history
+ * because a batch whose seed has all gone no longer appears in the inventory.
+ */
+const TransferHistory = () => {
+  const { data, isLoading, error } = useTransferHistory()
+
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-xl font-semibold">History</h2>
+      {isLoading ? (
+        <EmptyState>Loading...</EmptyState>
+      ) : error || !data ? (
+        <p className="text-destructive text-sm">
+          {error?.message ?? "Failed to load transfer history"}
+        </p>
+      ) : data.length === 0 ? (
+        <EmptyState>You have not sent any transfers yet.</EmptyState>
+      ) : (
+        data.map((entry) => (
+          <Card key={entry.transfer_id} className="flex flex-col gap-2 p-4">
+            <div>
+              <h3 className="font-semibold">To {entry.recipient_org_name}</h3>
+              <p className="text-sm text-gray-500">
+                {formatDate(entry.resolved_at ?? entry.created_at)} ·{" "}
+                {HISTORY_STATUS[entry.status]}
+              </p>
+            </div>
+            <ul className="list-disc pl-5 text-sm">
+              {entry.items.map((item) => (
+                <li key={item.sub_batch_id}>
+                  {item.species_name ?? "Unknown species"} ·{" "}
+                  {item.batch_code ?? "No batch code"} · {item.weight_grams} g
+                </li>
+              ))}
+            </ul>
+            {entry.notes && (
+              <p className="whitespace-pre-line text-sm">
+                <span className="font-medium">Note: </span>
+                {entry.notes}
+              </p>
+            )}
+          </Card>
+        ))
+      )}
+    </section>
+  )
+}
+
+export const TransferPartners = () => {
+  const { isAdmin, hasPermission } = useUserStore()
+  const { data, isLoading, error } = useTransferLinkRequests()
+
+  // The same level the server asks for to send or cancel a transfer.
+  if (!hasPermission("inventory")) {
+    return (
+      <p className="text-sm text-gray-500">
+        You need inventory access to see transfers.
+      </p>
+    )
+  }
+
+  if (isLoading) return <p className="text-sm text-gray-500">Loading...</p>
+
+  if (error || !data) {
+    return (
+      <p className="text-destructive text-sm">
+        {error?.message ?? "Failed to load transfers"}
+      </p>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-8">
+      {isAdmin && <IncomingRequests data={data} />}
 
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-semibold">Pending outgoing transfers</h2>
@@ -240,56 +383,10 @@ export const TransferPartners = () => {
         )}
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-xl font-semibold">Partners</h2>
-        <div className="grid gap-6 md:grid-cols-2">
-          <div className="flex flex-col gap-2">
-            <h3 className="font-semibold">You can send to</h3>
-            {data.outgoing_links.length === 0 ? (
-              <EmptyState>
-                No partners yet. Partners appear here after they accept your
-                first transfer.
-              </EmptyState>
-            ) : (
-              <ul className="flex flex-col gap-1 text-sm">
-                {data.outgoing_links.map((link) => (
-                  <li key={link.recipient_org_name}>
-                    {link.recipient_org_name}{" "}
-                    <span className="text-gray-500">
-                      since {formatDate(link.created_at)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <div className="flex flex-col gap-2">
-            <h3 className="font-semibold">Can send to you</h3>
-            {data.incoming_links.length === 0 ? (
-              <EmptyState>
-                No organisations are approved to send you seed.
-              </EmptyState>
-            ) : (
-              <ul className="flex flex-col gap-1 text-sm">
-                {organisation?.accepts_transfers === false && (
-                  <li className="text-amber-600">
-                    Paused while you are not accepting transfers. Turning
-                    transfers back on restores these partners.
-                  </li>
-                )}
-                {data.incoming_links.map((link) => (
-                  <li key={link.sender_org_name}>
-                    {link.sender_org_name}{" "}
-                    <span className="text-gray-500">
-                      since {formatDate(link.created_at)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-      </section>
+      {isAdmin && <Partners data={data} />}
+
+      {/* Last, because it only ever grows. */}
+      <TransferHistory />
     </div>
   )
 }

@@ -75,25 +75,28 @@ export const sendEmail = async ({
 
 // Emails of an organisation's Admins. Needs a service-role client, since the
 // caller is generally not a member of the organisation being notified.
-// Returns [] on any failure.
+// Addresses live in auth.users, which PostgREST cannot join to, so each one is
+// read through the auth admin API. Returns [] on any failure.
 export const getOrgAdminEmails = async (
   supabase: SupabaseClient,
   organisationId: string,
 ): Promise<string[]> => {
   const { data, error } = await supabase
     .from("org_user")
-    .select("user_id, users:user_id(email)")
+    .select("user_id")
     .eq("organisation_id", organisationId)
     .eq("role", "Admin")
+    .eq("is_active", true)
 
   if (error || !data) {
     console.error("Failed to look up organisation admins", error)
     return []
   }
 
-  return data
-    .map((admin) => (admin.users as unknown as { email: string } | null)?.email)
-    .filter((email): email is string => Boolean(email))
+  const emails = await Promise.all(
+    data.map((admin) => getUserEmail(supabase, admin.user_id as string)),
+  )
+  return emails.filter((email): email is string => Boolean(email))
 }
 
 // Email of a single user, via the auth admin API (service-role client).
@@ -130,6 +133,15 @@ export const describeTransferredItems = (items: TransferredItem[]) => {
   return details.length > 0
     ? `${count} ${noun} (${details.join("; ")})`
     : `${count} ${noun}`
+}
+
+// The sender's note, quoted as its own paragraph, or nothing when there is none.
+export const transferNoteParagraph = (
+  senderName: string,
+  notes: string | null | undefined,
+) => {
+  const note = notes?.trim()
+  return note ? `\n\nNote from ${senderName}:\n${note}` : ""
 }
 
 export type { TransferredItem }

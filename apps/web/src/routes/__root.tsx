@@ -1,5 +1,6 @@
 import { ButtonLink } from "@nasti/ui/button-link"
 import { useTheme } from "@/contexts/theme"
+import { useTransferLinkRequests } from "@/hooks/useTransfers"
 import { supabase } from "@nasti/common/supabase"
 import { queryClient } from "@nasti/common/utils"
 import useUserStore, { AuthDetails } from "@/store/userStore"
@@ -25,6 +26,7 @@ import {
   LeafIcon,
   Moon,
   PersonStandingIcon,
+  SendIcon,
   SettingsIcon,
   Sun,
   User as UserIcon,
@@ -61,9 +63,21 @@ const ThemeToggle = () => {
   )
 }
 
+const CountBadge = ({ count }: { count: number }) => (
+  <span
+    aria-hidden
+    className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-xs text-white"
+  >
+    {count}
+  </span>
+)
+
 const UserMenu = () => {
-  const { logout, isAdmin, user, organisation } = useUserStore()
+  const { logout, isAdmin, user, organisation, hasPermission } = useUserStore()
   const navigate = useNavigate()
+  // Only Admins are sent incoming requests, so this is 0 for everyone else.
+  const { data: transfers } = useTransferLinkRequests()
+  const requestCount = transfers?.incoming_request_count ?? 0
 
   const handleSignout = useCallback(async () => {
     await logout()
@@ -73,8 +87,18 @@ const UserMenu = () => {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="icon">
+        <Button size="icon" className="relative">
           <UserIcon className="h-[1.2rem] w-[1.2rem]" />
+          {requestCount > 0 && (
+            <>
+              <CountBadge count={requestCount} />
+              <span className="sr-only">
+                {requestCount === 1
+                  ? "1 transfer request waiting"
+                  : `${requestCount} transfer requests waiting`}
+              </span>
+            </>
+          )}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -82,6 +106,19 @@ const UserMenu = () => {
           {user?.email}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+
+        {hasPermission("inventory") && (
+          <DropdownMenuItem
+            onClick={() => navigate({ to: "/settings/transfer-partners" })}
+          >
+            <SendIcon className="mr-2 h-4 w-4" /> Transfers
+            {requestCount > 0 && (
+              <span className="ml-auto rounded-full bg-red-500 px-2 text-xs text-white">
+                {requestCount}
+              </span>
+            )}
+          </DropdownMenuItem>
+        )}
 
         {isAdmin && (
           <>

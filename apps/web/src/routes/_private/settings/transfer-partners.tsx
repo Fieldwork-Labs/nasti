@@ -9,9 +9,9 @@ function TransferPartnersPage() {
   return (
     <div className="mt-6 flex flex-col gap-4 pb-6">
       <div>
-        <h1 className="text-2xl font-bold">Transfer partners</h1>
+        <h1 className="text-2xl font-bold">Transfers</h1>
         <p className="text-gray-600">
-          Manage organisations you send seed to and receive seed from
+          Seed you are sending, have sent or are being offered
         </p>
       </div>
       <TransferPartners />

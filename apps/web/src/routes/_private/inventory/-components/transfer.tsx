@@ -17,6 +17,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { ArrowLeft, ShoppingBasket, TriangleAlert, X } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 
+import { ReceivedBatchBadge } from "@/components/transfers/TransferBadges"
 import {
   useBagsForAssignment,
   type BagForAssignment,
@@ -28,6 +29,8 @@ import {
 } from "@/hooks/useTransfers"
 import { resolveSendingWeight, type SendingWeight } from "@/lib/sendingWeight"
 import useBagBasketStore, { useBasketBags } from "@/store/bagBasketStore"
+import useUserStore from "@/store/userStore"
+import { TaxonName } from "@nasti/common"
 
 /**
  * Give bags to another organisation, permanently.
@@ -39,6 +42,15 @@ import useBagBasketStore, { useBasketBags } from "@/store/bagBasketStore"
 export const TransferPage = () => {
   const navigate = useNavigate()
   const { toast } = useToast()
+  const { organisation } = useUserStore()
+
+  // A testing organisation only ever transfers from its Owned view, so that is
+  // where leaving this page has to return it.
+  const backToInventory = () =>
+    navigate({
+      to: "/inventory",
+      search: organisation?.is_testing_provider ? { view: "owned" } : {},
+    })
 
   const basketBags = useBasketBags()
   const removeBag = useBagBasketStore((state) => state.removeBag)
@@ -49,7 +61,11 @@ export const TransferPage = () => {
     [basketBags],
   )
 
-  const { data: bags = [], isLoading } = useBagsForAssignment(subBatchIds)
+  const {
+    data: bags = [],
+    isLoading,
+    isSuccess: bagsLoaded,
+  } = useBagsForAssignment(subBatchIds)
   const { data: reservations } = useSubBatchReservations()
   const { data: directory = [], isLoading: directoryLoading } =
     useTransferDirectory()
@@ -82,6 +98,14 @@ export const TransferPage = () => {
 
   const isBlocked = (row: (typeof rows)[number]) =>
     row.reservedFor !== null || row.bag.alreadyAssigned
+
+  // The server only returns bags that are still held and have seed in them, so
+  // one sent for testing, transferred or used up since it was picked is simply
+  // missing. Say so, rather than letting the count shrink on its own.
+  const loadedIds = new Set(bags.map((bag) => bag.subBatchId))
+  const unavailableBags = bagsLoaded
+    ? basketBags.filter((bag) => !loadedIds.has(bag.subBatchId))
+    : []
 
   const sendableRows = rows.filter((row) => !isBlocked(row))
   const blockedRows = rows.filter(isBlocked)
@@ -151,7 +175,7 @@ export const TransferPage = () => {
         for (const { bag } of sendableRows) removeBag(bag.subBatchId)
       }
       requestRef.current = null
-      navigate({ to: "/inventory" })
+      backToInventory()
     } catch (error) {
       toast({
         variant: "destructive",
@@ -172,9 +196,7 @@ export const TransferPage = () => {
           <p className="text-muted-foreground mb-4">
             Pick some bags from the inventory to transfer.
           </p>
-          <Button onClick={() => navigate({ to: "/inventory" })}>
-            Back to inventory
-          </Button>
+          <Button onClick={backToInventory}>Back to inventory</Button>
         </Card>
       </div>
     )
@@ -185,11 +207,7 @@ export const TransferPage = () => {
   return (
     <div className="container mx-auto space-y-6 p-6">
       <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => navigate({ to: "/inventory" })}
-        >
+        <Button variant="ghost" size="sm" onClick={backToInventory}>
           <ArrowLeft className="mr-1 h-4 w-4" />
           Back
         </Button>
@@ -209,7 +227,7 @@ export const TransferPage = () => {
             <thead className="bg-muted/50">
               <tr>
                 <th className="px-4 py-3 text-left font-semibold">Batch</th>
-                <th className="px-4 py-3 text-left font-semibold">Container</th>
+                <th className="px-4 py-3 text-left font-semibold">Bag</th>
                 <th className="px-4 py-3 text-right font-semibold">
                   In bag (g)
                 </th>
@@ -230,18 +248,33 @@ export const TransferPage = () => {
                     key={bag.subBatchId}
                     className={cn("border-b", blocked && "opacity-50")}
                   >
-                    <td className="px-4 py-3 font-mono text-sm">
-                      {bag.batchCode ?? "—"}
+                    <td className="px-4 py-3 text-sm">
+                      <div className="font-mono">{bag.batchCode ?? "—"}</div>
+                      {bag.speciesName && (
+                        <TaxonName
+                          name={bag.speciesName}
+                          className="text-muted-foreground block text-xs"
+                        />
+                      )}
+                      <ReceivedBatchBadge
+                        batchId={bag.batchId}
+                        className="mt-1"
+                      />
                       {blocked && (
-                        <span className="text-muted-foreground ml-2 font-sans text-xs">
+                        <div className="text-muted-foreground text-xs">
                           {reservedFor !== null
                             ? `Reserved for transfer to ${reservedFor}`
                             : "Out for testing"}
-                        </span>
+                        </div>
                       )}
                     </td>
                     <td className="px-4 py-3 text-sm">
-                      {bag.containerName ?? "Unlabelled"}
+                      <div>{bag.containerName ?? "Unlabelled"}</div>
+                      {bag.note && (
+                        <div className="text-muted-foreground text-xs">
+                          {bag.note}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
                       {bag.currentWeightGrams}
@@ -293,6 +326,35 @@ export const TransferPage = () => {
           </table>
         )}
       </Card>
+
+      {unavailableBags.length > 0 && (
+        <div className="flex items-start gap-2 rounded border border-orange-300 bg-orange-50 p-3 text-sm text-orange-800">
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+          <div>
+            <p>
+              No longer available, so not included. Sent for testing,
+              transferred or used up since you picked{" "}
+              {unavailableBags.length === 1 ? "it" : "them"}:
+            </p>
+            <ul className="mt-1 space-y-1">
+              {unavailableBags.map((bag) => (
+                <li key={bag.subBatchId} className="flex items-center gap-2">
+                  <span className="font-mono">
+                    {bag.batchCode ?? "—"} · {bag.weightGrams} g
+                  </span>
+                  <button
+                    type="button"
+                    className="underline"
+                    onClick={() => removeBag(bag.subBatchId)}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
 
       {blockedRows.length > 0 && (
         <div className="flex items-start gap-2 rounded border border-orange-300 bg-orange-50 p-3 text-sm text-orange-800">
@@ -385,10 +447,7 @@ export const TransferPage = () => {
         )}
 
         <div className="flex justify-end gap-2">
-          <Button
-            variant="outline"
-            onClick={() => navigate({ to: "/inventory" })}
-          >
+          <Button variant="outline" onClick={backToInventory}>
             Keep choosing
           </Button>
           <Button disabled={!canSend} onClick={() => setConfirmOpen(true)}>

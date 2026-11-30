@@ -3,6 +3,7 @@ import { Badge } from "@nasti/ui/badge"
 import { Calendar } from "lucide-react"
 
 import {
+  useReceivedBatchNote,
   useReceivedBatchProvenance,
   useReceivedBatchStorageHistory,
   type ProvenanceTest,
@@ -120,10 +121,20 @@ export const BatchProvenance = ({ batchId }: { batchId: string }) => {
     error,
   } = useReceivedBatchProvenance(batchId)
   const { data: storage } = useReceivedBatchStorageHistory(batchId)
+  const { data: note } = useReceivedBatchNote(batchId)
 
   return (
     <div className="flex flex-col gap-3 rounded-sm border border-gray-400 p-2">
       <span className="text-sm font-semibold">Provenance</span>
+
+      {note && (
+        <div className="space-y-1 text-sm">
+          <span className="font-medium">
+            Note from {provenance?.chain[0]?.sender_org_name ?? "the sender"}
+          </span>
+          <p className="text-muted-foreground whitespace-pre-line">{note}</p>
+        </div>
+      )}
 
       {isLoading && (
         <div className="animate-pulse space-y-2">

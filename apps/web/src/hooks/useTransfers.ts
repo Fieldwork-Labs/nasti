@@ -49,6 +49,16 @@ export interface TransferLinkRequests {
   incoming_links: { sender_org_name: string; created_at: string }[]
 }
 
+export interface TransferHistoryEntry {
+  transfer_id: string
+  recipient_org_name: string
+  status: "completed" | "declined" | "cancelled" | "recipient_stopped_accepting"
+  created_at: string
+  resolved_at: string | null
+  notes: string | null
+  items: (OutgoingTransferItem & { batch_code: string | null })[]
+}
+
 export interface ProvenanceHop {
   hop: number
   sender_org_name: string
@@ -130,6 +140,11 @@ export const transferKeys = {
     ["transfers", "provenance", batchId] as const,
   storageHistory: (batchId?: string) =>
     ["transfers", "storage-history", batchId] as const,
+  history: (orgId?: string) => ["transfers", "history", orgId] as const,
+  incomingNotes: (orgId?: string) =>
+    ["transfers", "incoming-notes", orgId] as const,
+  receivedNote: (batchId?: string) =>
+    ["transfers", "received-note", batchId] as const,
 }
 
 // A transfer moves seed between organisations, splits bags, reserves them and
@@ -187,8 +202,13 @@ export const useTransferDirectory = () => {
   })
 }
 
+/**
+ * Requests, pending outgoing transfers and links. Anyone who can send gets the
+ * outgoing side; the server fills in incoming requests for Admins only.
+ */
 export const useTransferLinkRequests = () => {
-  const { organisation, isAdmin } = useUserStore()
+  const { organisation, hasPermission } = useUserStore()
+  const canSeeInventory = hasPermission("inventory")
 
   return useQuery({
     queryKey: transferKeys.linkRequests(organisation?.id),
@@ -199,7 +219,52 @@ export const useTransferLinkRequests = () => {
       if (error) throw new Error(error.message)
       return data as unknown as TransferLinkRequests
     },
-    enabled: Boolean(organisation?.id) && Boolean(isAdmin),
+    enabled: Boolean(organisation?.id) && canSeeInventory,
+  })
+}
+
+/** The organisation's closed outgoing transfers, newest first. */
+export const useTransferHistory = () => {
+  const { organisation, hasPermission } = useUserStore()
+  const canSeeInventory = hasPermission("inventory")
+
+  return useQuery({
+    queryKey: transferKeys.history(organisation?.id),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("fn_transfer_history")
+      if (error) throw new Error(error.message)
+      return data as unknown as TransferHistoryEntry[]
+    },
+    enabled: Boolean(organisation?.id) && canSeeInventory,
+  })
+}
+
+/** Map of transfer_id → sender's note, for requests waiting on an Admin. */
+export const useIncomingTransferNotes = () => {
+  const { organisation, isAdmin } = useUserStore()
+
+  return useQuery({
+    queryKey: transferKeys.incomingNotes(organisation?.id),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("fn_incoming_transfer_notes")
+      if (error) throw new Error(error.message)
+      return new Map(data.map((row) => [row.transfer_id, row.notes]))
+    },
+    enabled: Boolean(organisation?.id) && isAdmin,
+  })
+}
+
+/** The note sent with the transfer that created a received batch. */
+export const useReceivedBatchNote = (batchId: string) => {
+  return useQuery({
+    queryKey: transferKeys.receivedNote(batchId),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("fn_received_batch_note", {
+        p_batch_id: batchId,
+      })
+      if (error) throw new Error(error.message)
+      return data
+    },
   })
 }
 

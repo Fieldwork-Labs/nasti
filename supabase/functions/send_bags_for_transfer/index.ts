@@ -16,6 +16,7 @@ import {
   frontendUrl,
   getOrgAdminEmails,
   sendEmail,
+  transferNoteParagraph,
   type TransferredItem,
 } from "../_shared/mailgun.ts"
 
@@ -69,19 +70,23 @@ const returnErrorResponse = (message: string, status: number) => {
 }
 
 // Best effort: logged, never thrown.
-const notifyRecipientAdmins = async (result: SendBagsForTransferResult) => {
+const notifyRecipientAdmins = async (
+  result: SendBagsForTransferResult,
+  notes: string | null | undefined,
+) => {
   try {
     const { transfer, items, link_request_created } = result
+    const note = transferNoteParagraph(transfer.sender_org_name, notes)
 
     let subject: string
     let text: string
     if (transfer.status === "completed") {
       const description = describeTransferredItems(items)
       subject = `${transfer.sender_org_name} transferred ${description} to you`
-      text = `${transfer.sender_org_name} transferred ${description} to ${transfer.recipient_org_name}.\n\nThe seed is now in your inventory in NASTI.\n\nRegards,\nNASTI Team`
+      text = `${transfer.sender_org_name} transferred ${description} to ${transfer.recipient_org_name}.\n\nThe seed is now in your inventory in NASTI.${note}\n\nRegards,\nNASTI Team`
     } else if (link_request_created) {
       subject = `${transfer.sender_org_name} wants to transfer seed to you`
-      text = `${transfer.sender_org_name} wants to transfer seed to ${transfer.recipient_org_name}. Review the request: ${frontendUrl("/settings/transfer-partners")}\n\nRegards,\nNASTI Team`
+      text = `${transfer.sender_org_name} wants to transfer seed to ${transfer.recipient_org_name}. Review the request: ${frontendUrl("/settings/transfer-partners")}${note}\n\nRegards,\nNASTI Team`
     } else {
       // Pending on a request the recipient has already been told about.
       return
@@ -212,7 +217,7 @@ Deno.serve((r) =>
 
       // Only the first successful send emails; a replay is the same intent.
       if (!result.replayed) {
-        await notifyRecipientAdmins(result)
+        await notifyRecipientAdmins(result, notes)
       }
 
       return new Response(JSON.stringify(result), {

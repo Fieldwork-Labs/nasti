@@ -97,7 +97,7 @@ function SettingsDashboard() {
   }
 
   settingsCards.push({
-    title: "Transfer partners",
+    title: "Transfers",
     description: "Manage incoming requests, pending transfers and partners",
     icon: Send,
     href: "/settings/transfer-partners",
