@@ -182,8 +182,9 @@ export default defineConfig({
                 {
                   // Cache ALA image proxy responses
                   urlPattern: ({ url }) =>
-                    url.hostname.endsWith("nasti.pages.dev") &&
-                    url.pathname.startsWith("/api/ala_image_proxy"),
+                    url.hostname === "ala-images.fieldworklabs.xyz" ||
+                    (url.hostname.endsWith("nasti.pages.dev") &&
+                      url.pathname.startsWith("/api/ala_image_proxy")),
                   handler: "CacheFirst",
                   method: "GET",
                   options: {

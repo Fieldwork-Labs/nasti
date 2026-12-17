@@ -1,3 +1,7 @@
+import { parseAllowedImageUrl } from "../../src/lib/alaImageUrl"
+
+const MAX_REDIRECTS = 3
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
@@ -17,14 +21,17 @@ export async function onRequestOptions() {
 
 export async function onRequestGet(context: { request: Request }) {
   const url = new URL(context.request.url)
-  const imageUrl = url.searchParams.get("url")
+  // Only ALA's image server. Without this the proxy fetched any URL, so
+  // anyone could use it as an open proxy.
+  const allowed = parseAllowedImageUrl(url.searchParams.get("url"))
 
-  if (!imageUrl) {
-    return new Response("Missing image URL", {
+  if (!allowed) {
+    return new Response("Only images.ala.org.au image URLs are allowed", {
       status: 400,
-      headers: corsHeaders,
+      headers: { ...corsHeaders, "Cache-Control": "no-store" },
     })
   }
+  const imageUrl = allowed.toString()
 
   try {
     // Create a cache key based on the image URL
@@ -44,13 +51,36 @@ export async function onRequestGet(context: { request: Request }) {
       const ifNoneMatch = context.request.headers.get("If-None-Match")
       const ifModifiedSince = context.request.headers.get("If-Modified-Since")
 
-      // Fetch the image with cache headers
-      const alaResponse = await fetch(imageUrl, {
-        headers: {
-          ...(ifNoneMatch && { "If-None-Match": ifNoneMatch }),
-          ...(ifModifiedSince && { "If-Modified-Since": ifModifiedSince }),
-        },
-      })
+      // Follow redirects by hand so each hop passes the same allow-list.
+      let target: URL | null = allowed
+      let alaResponse: Response | null = null
+      for (let hop = 0; target && hop <= MAX_REDIRECTS; hop++) {
+        const hopResponse: Response = await fetch(target.toString(), {
+          redirect: "manual",
+          headers: {
+            ...(ifNoneMatch && { "If-None-Match": ifNoneMatch }),
+            ...(ifModifiedSince && { "If-Modified-Since": ifModifiedSince }),
+          },
+        })
+        const isRedirect =
+          hopResponse.status >= 300 &&
+          hopResponse.status < 400 &&
+          hopResponse.status !== 304
+        if (!isRedirect) {
+          alaResponse = hopResponse
+          break
+        }
+        const location = hopResponse.headers.get("Location")
+        target = location
+          ? parseAllowedImageUrl(new URL(location, target).toString())
+          : null
+      }
+      if (!alaResponse) {
+        return new Response("Upstream redirect not allowed", {
+          status: 502,
+          headers: { ...corsHeaders, "Cache-Control": "no-store" },
+        })
+      }
 
       // If the origin returns 304 Not Modified, relay that to the client
       if (alaResponse.status === 304) {
@@ -69,6 +99,14 @@ export async function onRequestGet(context: { request: Request }) {
         })
       }
 
+      const contentType = alaResponse.headers.get("Content-Type") ?? ""
+      if (!alaResponse.ok || !contentType.startsWith("image/")) {
+        return new Response(`ALA returned ${alaResponse.status}`, {
+          status: alaResponse.status === 404 ? 404 : 502,
+          headers: { ...corsHeaders, "Cache-Control": "no-store" },
+        })
+      }
+
       const imageBlob = await alaResponse.blob()
 
       // Get original cache headers
@@ -79,8 +117,8 @@ export async function onRequestGet(context: { request: Request }) {
       response = new Response(imageBlob, {
         headers: {
           ...corsHeaders,
-          "Content-Type":
-            alaResponse.headers.get("Content-Type") || "image/jpeg",
+          "Content-Type": contentType,
+          "X-Content-Type-Options": "nosniff",
           "Cache-Control": "public, max-age=31536000, immutable",
           // Only add ETag and Last-Modified if they exist
           ...(etag && { ETag: etag }),

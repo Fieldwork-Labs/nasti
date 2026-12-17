@@ -26,8 +26,11 @@ const getSpeciesImageUrl = async ({
 }): Promise<string | null> => {
   // URL encode the id as it contains special characters
   const alaUrl = `${BASE_URL}/${id}${format ? `/${format}` : ""}`
-  const webAppUrl = import.meta.env.VITE_WEB_APP_URL || ""
-  const proxyUrl = `https://${webAppUrl}/api/ala_image_proxy?url=${encodeURIComponent(alaUrl)}`
+  // The shared proxy Worker when configured, else the web app's own proxy.
+  const proxyBase =
+    import.meta.env.VITE_ALA_IMAGE_PROXY_URL ||
+    `https://${import.meta.env.VITE_WEB_APP_URL || ""}/api/ala_image_proxy`
+  const proxyUrl = `${proxyBase}?url=${encodeURIComponent(alaUrl)}`
   return proxyUrl
 }
 
