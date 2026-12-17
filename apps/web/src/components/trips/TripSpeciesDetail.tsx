@@ -1,4 +1,4 @@
-import { useALASpeciesDetail } from "@nasti/common/hooks/useALASpeciesDetail"
+import { useALASpeciesDetail } from "@fieldworklabs/ala-ts/react"
 import { ImageIcon } from "lucide-react"
 import { useSpeciesDisplayImage } from "@/hooks/useSpeciesDisplayImage"
 

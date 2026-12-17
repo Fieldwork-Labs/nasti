@@ -296,6 +296,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@fieldworklabs/ala-ts':
+        specifier: 0.1.0
+        version: 0.1.0(@tanstack/react-query@5.100.14)(react@19.2.7)
       '@floating-ui/react':
         specifier: ^0.27.0
         version: 0.27.5(react-dom@19.2.7)(react@19.2.7)
@@ -444,6 +447,9 @@ importers:
 
   packages/common:
     dependencies:
+      '@fieldworklabs/ala-ts':
+        specifier: 0.1.0
+        version: 0.1.0(@tanstack/react-query@5.100.14)(react@19.2.7)
       '@supabase/supabase-js':
         specifier: ^2.45.4
         version: 2.49.1
@@ -3024,6 +3030,22 @@ packages:
     dependencies:
       '@eslint/core': 0.12.0
       levn: 0.4.1
+
+  /@fieldworklabs/ala-ts@0.1.0(@tanstack/react-query@5.100.14)(react@19.2.7):
+    resolution: {integrity: sha512-DL/59v+YSHr4Fc3yYd3Yx+sSHsW6oAvatB2Q28RbwcJdZfCWPEbvXjFs+IF6VnD9djwxkfW8+73DoPmPFSSfOg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@tanstack/react-query': ^5.0.0
+      react: ^19.0.0
+    peerDependenciesMeta:
+      '@tanstack/react-query':
+        optional: true
+      react:
+        optional: true
+    dependencies:
+      '@tanstack/react-query': 5.100.14(react@19.2.7)
+      react: 19.2.7
+    dev: false
 
   /@floating-ui/core@1.6.9:
     resolution: {integrity: sha512-uMXCuQ3BItDUbAMhIXw7UPXRfAlOAvZzdK9BWpE60MCn+Svt3aLn9jsPTi/WNGlRUu2uI0v5S7JiIUsbsvh3fw==}

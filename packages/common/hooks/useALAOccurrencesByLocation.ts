@@ -1,18 +1,19 @@
 import {
-  InfiniteData,
-  UndefinedInitialDataInfiniteOptions,
+  getAlaOccurrencesByLocation,
+  getNextOccurrencesStart,
+  MAX_OCCURRENCE_RESULTS,
+  OCCURRENCE_PAGE_SIZE,
+  type OccurrenceByLocation,
+  type OccurrencesQueryResponse,
+} from "@fieldworklabs/ala-ts"
+import {
+  type InfiniteData,
+  type UndefinedInitialDataInfiniteOptions,
   useInfiniteQuery,
 } from "@tanstack/react-query"
-import {
-  Occurrence,
-  OccurrencesQueryResponse,
-  UseALAOccurrencesResult,
-} from "./types"
 import { useCallback, useMemo } from "react"
 
-const BASE_URL = "https://api.ala.org.au/occurrences"
-
-const ITEMS_PER_PAGE = 100 // ALA's default page size
+type OccurrencesPage = OccurrencesQueryResponse<OccurrenceByLocation> | null
 
 type UseALAOccurrencesOptions = {
   lat?: number
@@ -22,32 +23,24 @@ type UseALAOccurrencesOptions = {
   pageSize?: number
 } & Partial<
   UndefinedInitialDataInfiniteOptions<
-    OccurrencesQueryResponse | null,
+    OccurrencesPage,
     Error,
-    InfiniteData<OccurrencesQueryResponse | null, unknown>,
+    InfiniteData<OccurrencesPage, unknown>,
     readonly unknown[],
     number
   >
 >
 
+/** Plant occurrence records near a point, loaded a page at a time. */
 export const useALAOccurrencesByLocation = ({
   radius = 50,
-  maxResults = 5000, // the max allowed by ALA, greater than this causes buggy behaviour
-  pageSize = ITEMS_PER_PAGE,
+  maxResults = MAX_OCCURRENCE_RESULTS,
+  pageSize = OCCURRENCE_PAGE_SIZE,
   lat,
   lng,
   ...options
-}: UseALAOccurrencesOptions): UseALAOccurrencesResult => {
-  const {
-    data,
-    isLoading,
-    isFetching,
-    isError,
-    error,
-    hasNextPage,
-    isFetchingNextPage,
-    fetchNextPage,
-  } = useInfiniteQuery({
+}: UseALAOccurrencesOptions) => {
+  const query = useInfiniteQuery({
     ...options,
     queryKey: [
       "alaOccurrences",
@@ -56,72 +49,32 @@ export const useALAOccurrencesByLocation = ({
       radius,
       maxResults,
     ],
-    queryFn: async ({ pageParam = 0 }) => {
-      if (!lat || !lng) return null
-      const params = new URLSearchParams({
-        fq: "kingdom:Plantae",
-        lat: lat.toString(),
-        lon: lng.toString(),
-        radius: (radius ?? 50).toString(),
-        start: pageParam.toString(),
-        pageSize: pageSize.toString(),
-        fl: "scientificName,taxonConceptID,raw_occurrenceRemarks,stateConservation,decimalLatitude,decimalLongitude,year",
-      })
-      params.append("fq", "country:Australia")
-      params.append("fq", `taxonRank:"species" OR taxonRank:"subspecies"`)
-
-      const response = await fetch(
-        `${BASE_URL}/occurrences/search/?${params.toString()}`,
-      )
-
-      if (!response.ok) {
-        throw new Error(`API Error: ${response.status} ${response.statusText}`)
-      }
-
-      const result: OccurrencesQueryResponse = await response.json()
-      return result
-    },
-    getNextPageParam: (prevPage) => {
-      if (!prevPage) return undefined
-      if (prevPage.occurrences.length === 0) {
-        return undefined
-      }
-
-      const nextStartIndex = prevPage.startIndex + prevPage.pageSize
-      if (maxResults) {
-        const endIndex = Math.min(prevPage.totalRecords, maxResults)
-        return nextStartIndex < endIndex ? nextStartIndex : undefined
-      }
-      return nextStartIndex < prevPage.totalRecords ? nextStartIndex : undefined
-    },
+    queryFn: ({ pageParam, signal }) =>
+      getAlaOccurrencesByLocation({
+        lat,
+        lng,
+        radius,
+        maxResults,
+        pageSize,
+        pageParam,
+        signal,
+      }),
+    getNextPageParam: (page) =>
+      page ? getNextOccurrencesStart(page, maxResults) : undefined,
     initialPageParam: 0,
     refetchOnMount: false,
   })
+  const { data, hasNextPage, isFetching, fetchNextPage } = query
 
-  // Combine all occurrences from all fetched pages
   const occurrences = useMemo(
-    () =>
-      data?.pages.reduce<Occurrence[]>(
-        (acc, page) => [...acc, ...(page ? page.occurrences : [])],
-        [],
-      ) ?? [],
+    () => data?.pages.flatMap((page) => page?.occurrences ?? []) ?? [],
     [data],
   )
 
+  /** Loads the next page, if there is one and nothing is loading. */
   const fetchAll = useCallback(async () => {
-    // keep fetching em
     if (hasNextPage && !isFetching) await fetchNextPage()
   }, [hasNextPage, isFetching, fetchNextPage])
 
-  return {
-    occurrences,
-    isLoading,
-    isFetching,
-    isError,
-    error: error as Error | null,
-    hasNextPage,
-    isFetchingNextPage,
-    fetchNextPage,
-    fetchAll,
-  }
+  return { ...query, occurrences, fetchAll }
 }
