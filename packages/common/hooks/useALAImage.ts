@@ -9,11 +9,12 @@ import {
 
 export type { ImageFormat }
 
-// ALA image URLs go through the web app's image proxy.
+// ALA image URLs go through the shared image proxy Worker when it is
+// configured, else through the web app's own proxy address.
 const webAppUrl = import.meta.env.VITE_WEB_APP_URL
-const imageProxyUrl = webAppUrl
-  ? `https://${webAppUrl}/api/ala_image_proxy`
-  : undefined
+const imageProxyUrl =
+  import.meta.env.VITE_ALA_IMAGE_PROXY_URL ||
+  (webAppUrl ? `https://${webAppUrl}/api/ala_image_proxy` : undefined)
 
 export const getALAImageQuery = (
   id: string | null | undefined,
