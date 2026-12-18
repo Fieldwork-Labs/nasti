@@ -6,7 +6,7 @@ import {
 } from "@nasti/ui/tooltip"
 import { ButtonLink } from "@nasti/ui/button-link"
 import { LeafIcon } from "lucide-react"
-import { useALASpeciesDetail } from "@nasti/common/hooks/useALASpeciesDetail"
+import { useALASpeciesDetail } from "@fieldworklabs/ala-ts/react"
 import { TaxonName } from "@nasti/common"
 import { useSpecies } from "@/hooks/useSpecies"
 import { useSpeciesDisplayImage } from "@/hooks/useSpeciesDisplayImage"

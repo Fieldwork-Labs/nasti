@@ -10,14 +10,12 @@ import {
 import { useCallback, useEffect, useState } from "react"
 import { useDebounce } from "@uidotdev/usehooks"
 import { supabase } from "@nasti/common/supabase"
-import {
-  AlaSpeciesSearchResult,
-  useALASpeciesSearch,
-} from "@nasti/common/hooks/useALASpeciesSearch"
+import type { AlaSpeciesSearchResult } from "@fieldworklabs/ala-ts"
+import { useALASpeciesSearch } from "@fieldworklabs/ala-ts/react"
 import useUserStore from "@/store/userStore"
 import { useQuery } from "@tanstack/react-query"
 import { Species } from "@nasti/common/types"
-import { useALASpeciesDetail } from "@nasti/common/hooks/useALASpeciesDetail"
+import { useALASpeciesDetail } from "@fieldworklabs/ala-ts/react"
 import { useALAImage } from "@nasti/common/hooks/useALAImage"
 import {
   Tooltip,
