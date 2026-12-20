@@ -24,7 +24,7 @@ type CleaningOutput = {
 
 type CleanBatchParams = {
   inputBatchId: string
-  materialType?: MaterialType
+  materialType?: MaterialType[]
   materialNotes?: string
   isCleaned: boolean
   cleaningNotes?: string
