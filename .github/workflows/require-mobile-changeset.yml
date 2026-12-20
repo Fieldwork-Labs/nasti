@@ -52,7 +52,7 @@ jobs:
         if: steps.detect.outputs.needed == 'true'
         run: |
           corepack enable
-          corepack prepare pnpm@8.10.5 --activate
+          corepack prepare pnpm@12.28.0 --activate
 
       - name: Install dependencies
         if: steps.detect.outputs.needed == 'true'

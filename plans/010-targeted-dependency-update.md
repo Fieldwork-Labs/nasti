@@ -1,0 +1,183 @@
+# Plan 010: Targeted dependency update (post pnpm 12 migration)
+
+> **Status: planned, not started.** Written 2026-12-10 after the pnpm 8 → 12
+> migration. Do not execute as one change: land each phase as its own PR so a
+> regression is easy to bisect.
+
+## Status
+
+- **Priority**: P1 (Phase 1–2), P2 (Phase 3–5)
+- **Effort**: M overall; each phase S–M
+- **Risk**: LOW → HIGH by phase (see each phase)
+- **Depends on**: pnpm 12 migration PR merged (lockfile v9, `allowBuilds`,
+  overrides in `pnpm-workspace.yaml`)
+- **Category**: security, maintenance
+
+## Context
+
+After the pnpm 12 migration the lockfile deliberately kept every pre-existing
+resolved version (converted with pnpm 9 `--lockfile-only`, so nothing moved).
+That means the audit baseline is the real, unchanged state of the repo:
+
+- `pnpm audit`: 214 findings (8 critical, 112 high, 74 moderate, 20 low).
+- `pnpm audit --prod`: 108 findings (4 critical, 50 high).
+- 77 direct dependencies have newer versions; several are major bumps.
+
+Most findings are transitive and sit in build/test tooling, not code shipped
+to users. The ones that reach shipped code or native binaries are called out
+as "ships" below and should go first.
+
+The existing `pnpm.overrides` (pbkdf2, tar-fs) are now redundant with the
+lockfile; they only act as a floor. Keep or drop them in Phase 1, don't spend
+time on them.
+
+## Approach
+
+1. Fix what ships to users or devices first, then dev tooling.
+2. Prefer in-range bumps (`pnpm update`) before majors; they clear most
+   transitive advisories for free.
+3. Use `pnpm.overrides` (now in `pnpm-workspace.yaml`) only for transitive
+   packages whose parent has no fixed release yet. Each override gets a
+   comment saying which advisory and which parent it is waiting on.
+4. One phase per PR. After each: `pnpm install`, `pnpm build`, `pnpm lint`,
+   `pnpm test`, `pnpm audit --prod` and record the count in the PR.
+5. Never run `pnpm update --latest` across the workspace.
+
+## Phase 0: baseline (no code change)
+
+- On a clean checkout, record `pnpm build`, `pnpm lint`, `pnpm test`
+  results and `pnpm audit` / `pnpm audit --prod` counts so later phases have
+  something to compare against. Known: 2 PWA test files already fail against
+  UAT data locally.
+- Confirm `pnpm install --frozen-lockfile` passes in CI on the migration PR.
+
+## Phase 1: remove dead dependencies (LOW risk)
+
+Removing a package removes its whole advisory tree.
+
+- **`ts-jest`** (mobile `dependencies`, web `devDependencies`): drags in
+  `jest`, `ejs`, `jake`, `minimatch`, `cross-spawn` (critical), `picomatch`,
+  `brace-expansion`, `js-yaml`, `browserslist`, `@babel/*`. The repo tests
+  with Vitest and no Jest config was found. Verify nothing references it
+  (`grep -rn "jest" apps packages --include=*.ts --include=*.json`), then
+  remove from both apps.
+- **`lodash`** in mobile (and web): advisory fixed in 4.18.1. First check
+  whether it is imported at all; if used, switch to the targeted bump, or to
+  native helpers / `lodash-es` where trivial.
+- **`vitest-localstorage-mock`, `fake-indexeddb`, `@testing-library/react`**
+  sit in mobile `dependencies`. Move to `devDependencies` (not a security
+  issue, but they inflate `--prod` audit noise and the production tree).
+- Decide on the `pnpm.overrides` for pbkdf2/tar-fs: drop them, or keep as a
+  floor.
+
+Expected effect: removes the cross-spawn critical and most of the high
+findings in `--prod`.
+
+## Phase 2: in-range and patch bumps of runtime deps (LOW risk)
+
+Everything below is a minor/patch bump within semver, but with no major
+version change, so no code changes are expected.
+
+- `@supabase/supabase-js` 2.49.1 → 2.120.0 (fixes `ws`, `auth-js`; **ships**).
+  Large minor gap, so read the changelog and run the Supabase-touching tests.
+- `@radix-ui/*` (all), `@headlessui/react`, `@floating-ui/react`, `cmdk`,
+  `react-select`, `react-hook-form`, `embla-carousel-react`, `idb`,
+  `minisearch`, `@turf/*` 7.2 → 7.5, `@tanstack/react-query*` and
+  persisters 5.100 → 5.108, `@capacitor-community/sqlite`,
+  `@aparajita/capacitor-secure-storage` 8.0.0 → 8.0.1.
+- `mapbox-gl` 3.10 → 3.36 (fixes `protocol-buffers-schema`; **ships**). Visual
+  check of maps in web and mobile.
+- `zod` 3.x: advisory patched only in 4.6.6. Zod 4 is a major with API
+  changes, so treat it as its own item in Phase 5. In the meantime check
+  whether the vulnerable code path is reachable (it is a validation DoS
+  class issue; input comes from our own forms and Supabase).
+- `zustand` 5.0.0-rc.2 → 5.1.0 (move off the release candidate).
+
+Order inside the phase: supabase-js, then mapbox-gl, then the UI libraries,
+then the rest, running build/lint/test between groups.
+
+## Phase 3: native shell security (MEDIUM risk, needs device testing)
+
+`@capacitor/android` and `@capacitor/ios` 8.4.0 carry **critical**
+advisories (patched in 8.4.3) and are reachable via
+`@aparajita/capacitor-secure-storage`.
+
+- Bump the whole Capacitor 8 set to the latest 8.x patch together
+  (`core`, `cli`, `android`, `ios`, `camera`, `geolocation`, `status-bar`,
+  `action-sheet`, plugins) so versions stay aligned.
+- `pnpm --filter nasti-mobile exec cap sync`, rebuild the APK
+  (`build-android-apk.yml`) and smoke-test on a device: login (secure
+  storage), photo capture, geolocation, audio recording, offline sync.
+- Capacitor 9 is available. Do **not** combine it with this phase; see
+  Phase 5.
+
+## Phase 4: build toolchain (MEDIUM risk)
+
+Mostly dev-time, but `vite`, `rollup`, `postcss`, `nanoid`, `serialize-javascript`
+and `sha.js` end up in or around the shipped bundle.
+
+- `@tailwindcss/vite`, `@tailwindcss/postcss`, `tailwindcss` 4.0.12 → 4.3.x
+  (pulls patched `vite`, `postcss`, `nanoid`). Check class output visually;
+  Tailwind 4 minors occasionally change generated CSS.
+- `vite-plugin-node-polyfills` 0.23 → 0.28 (clears `sha.js` critical,
+  `bn.js`, `qs`, `elliptic`'s parent). Test any code relying on `Buffer` /
+  `crypto` polyfills in web and common.
+- `vite-plugin-pwa` / `workbox-*` 7.3 → 7.4 (`serialize-javascript`,
+  `fast-uri`, `@babel/plugin-transform-modules-systemjs`). Verify the service
+  worker still builds and the offline PWA flow works.
+- `sharp` via `@vite-pwa/assets-generator`: 0.32.6 → needs `>=0.35`.
+  `@vite-pwa/assets-generator` 2.0.0 is a major; check it still generates
+  icons, or drop it if icons are committed.
+- `turbo` 2.4.4 → 2.x latest (low/moderate advisories). Run
+  `pnpm dlx @turbo/codemod migrate` only if turbo says so.
+- `posthog-js` 1.258 → 1.458 (`preact`, `fflate`; **ships**). Check init
+  options still match.
+- `wrangler` 4.40 → latest 4.x (`undici`, `miniflare`). Also bump
+  `@cloudflare/workers-types` within the 4.x line only.
+
+## Phase 5: major upgrades, one at a time (HIGH risk, schedule separately)
+
+Each of these deserves its own plan or PR with a migration read-through:
+
+| Package | From → To | Why / watch for |
+| --- | --- | --- |
+| `zod` | 3 → 4 | closes the high advisory; error format and `z.string().email()` etc. changed. `@hookform/resolvers` must move with it (4 → 5+). |
+| `@powersync/web` / `react` / `capacitor` / `tanstack-react-query` | 1.x → 2.x | sync engine, highest blast radius. Needs offline sync regression testing and a matching PowerSync service version. |
+| `@sentry/react`, `@sentry/vite-plugin` | 9 / 3 → 11 | init and integrations API changes; verify source map upload. |
+| `@tanstack/react-router` + `router-plugin` + `router-devtools` | 1.112 → 1.17x | large gap; route tree generation and the scaffold-clobbering caveat when the dev server runs. |
+| Capacitor | 8 → 9 | native projects need re-sync; do after Phase 3 is stable. |
+| `eslint` 9 → 10, `@eslint/js`, `eslint-plugin-react-hooks` 5 → 7, `typescript-eslint` | lint rules change and may flag existing code. Clears `flatted`, `js-yaml`, `ajv` advisories. |
+| `vitest` + `@vitest/coverage-v8` | 3.1 → 4/5 | the `vitest` critical advisory is patched in 3.2.6, so first take 3.2.x (Phase 4 candidate), and major only later. |
+| `@vitejs/plugin-react` | 4 → 6 | pairs with the Vite major; check Vite version support. |
+| `@commitlint/*`, `@changesets/cli` | 19 → 21, 2 → 3 | dev-only; low urgency. |
+
+## Verification per phase
+
+    pnpm install
+    pnpm build
+    pnpm lint
+    pnpm test
+    pnpm audit --prod        # record count before/after
+    pnpm outdated -r         # record what remains
+
+Manual: web app login + a transfer flow; mobile PWA offline cycle; native
+build and device smoke test for Phase 3.
+
+## STOP conditions
+
+- A bump changes generated Supabase types or breaks `supabase-js` auth /
+  realtime behaviour: stop and report.
+- PowerSync, Sentry or router upgrades surface behaviour changes beyond
+  type errors: stop, split into their own plan.
+- `pnpm audit` count goes **up** after a phase: stop and investigate (a new
+  transitive version may have pulled in a fresh advisory).
+
+## Notes for the executor
+
+- pnpm 12 ignores the `pnpm` field in `package.json`; settings and overrides
+  live in `pnpm-workspace.yaml`.
+- New packages with build scripts need an entry in `allowBuilds`
+  (`pnpm approve-builds`).
+- To keep resolved versions stable when only the pnpm version changes,
+  convert lockfiles with an intermediate pnpm (see the migration PR notes);
+  a plain `pnpm install` on a v6 lockfile re-resolves everything.
