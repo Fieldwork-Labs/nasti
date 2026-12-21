@@ -1,6 +1,7 @@
 # Plan 010: Targeted dependency update (post pnpm 12 migration)
 
-> **Status: IN PROGRESS. Phases 0–2 done (2026-12-21), Phases 3–5 TODO.** Written 2026-12-10 after the pnpm 8 → 12
+> **Status: IN PROGRESS. Phases 0–2 done, Phase 3 code done but awaiting
+> device smoke test (2026-12-21), Phases 4–5 TODO.** Written 2026-12-10 after the pnpm 8 → 12
 > migration. Do not execute as one change: land each phase as its own PR so a
 > regression is easy to bisect.
 
@@ -57,6 +58,28 @@ mobile 229 pass). `vite-plugin-node-polyfills` was left for Phase 4.
 - **Depends on**: pnpm 12 migration PR merged (lockfile v9, `allowBuilds`,
   overrides in `pnpm-workspace.yaml`)
 - **Category**: security, maintenance
+
+### Phase 3 outcome (code only; device smoke test still required)
+
+- Capacitor 8 set aligned on the latest 8.x: `core`, `cli`, `android`, `ios`
+  8.4.0 → 8.7.1; `camera` → 8.2.8; `geolocation` → 8.2.6; `status-bar` → 8.0.4.
+  `action-sheet`, `sqlite` and `audio-recorder` were already on their latest 8.x.
+- Ran `cap update` (not `cap sync`: the mobile build is red on baseline TS
+  errors, so there is no fresh web build to copy). Only generated native files
+  changed: `capacitor.settings.gradle`, `CapApp-SPM/Package.swift`,
+  `Package.resolved`.
+- Audit: 38 → 14 overall, 8 → 6 with `--prod`. Both prod criticals
+  (`@capacitor/android`, `@capacitor/ios`) are cleared. Remaining 2 criticals
+  are dev-only `tinypool` via vitest.
+- Verified: JS build/lint/tests unchanged from Phase 2; Android debug sources
+  compile (`gradlew :app:compileDebugJavaWithJavac`, using Android Studio's JBR
+  and the SDK in `~/Library/Android/sdk`).
+- **Not verified:** the iOS build (xcodebuild stalled resolving Swift packages and
+  was stopped) and every item in the device smoke test (login/secure storage,
+  photo capture, geolocation, audio recording, offline sync).
+- **Watch on iOS:** `Package.resolved` now pins `ion-ios-camera` 1.0.4 → 2.0.2
+  and `ion-ios-geolocation` 2.1.1 → 3.0.0 (major bumps pulled in under the
+  Capacitor camera/geolocation plugins). Test camera and location on a device.
 
 ## Context
 
