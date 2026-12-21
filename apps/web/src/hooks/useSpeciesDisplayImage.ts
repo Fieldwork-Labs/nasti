@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { supabase } from "@nasti/common/supabase"
 import { useALAImage } from "@nasti/common/hooks/useALAImage"
-import { useALASpeciesDetail } from "@nasti/common/hooks/useALASpeciesDetail"
+import { useALASpeciesDetail } from "@fieldworklabs/ala-ts/react"
 
 /**
  * Hook to get the display image for a species
@@ -43,14 +43,12 @@ export const useSpeciesDisplayImage = (
 
   // Fallback to ALA image
   const { data: alaData } = useALASpeciesDetail(alaGuid)
-  const { data: alaImage, isLoading: alaLoading } = useALAImage(
-    alaData?.imageIdentifier,
-    format,
-  )
+  // The ALA image URL is built straight from the id, so it never loads.
+  const { data: alaImage } = useALAImage(alaData?.imageIdentifier, format)
 
   // Return profile photo if available, otherwise ALA image
   const image = profilePhoto || alaImage
-  const isLoading = profileLoading || (alaLoading && !profilePhoto)
+  const isLoading = profileLoading
 
   return {
     image,

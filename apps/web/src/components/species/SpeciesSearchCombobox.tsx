@@ -12,7 +12,7 @@ import { useSpeciesSearch } from "@/hooks/useSpeciesSearch"
 import { ChevronsUpDown, LeafIcon, XIcon } from "lucide-react"
 import { labelVariants } from "@nasti/ui/label"
 import { useSpecies } from "@/hooks/useSpecies"
-import { useALASpeciesDetail } from "@nasti/common/hooks/useALASpeciesDetail"
+import { useALASpeciesDetail } from "@fieldworklabs/ala-ts/react"
 import { useALAImage } from "@nasti/common/hooks/useALAImage"
 import {
   TooltipProvider,

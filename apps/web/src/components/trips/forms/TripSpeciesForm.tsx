@@ -12,10 +12,8 @@ import { type TripSpeciesWithDetails } from "@/hooks/useTripSpecies"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useDebounce } from "@uidotdev/usehooks"
 import { supabase } from "@nasti/common/supabase"
-import {
-  AlaSpeciesSearchResult,
-  useALASpeciesSearch,
-} from "@nasti/common/hooks/useALASpeciesSearch"
+import type { AlaSpeciesSearchResult } from "@fieldworklabs/ala-ts"
+import { useALASpeciesSearch } from "@fieldworklabs/ala-ts/react"
 import { useTripSpecies } from "@/hooks/useTripSpecies"
 import { useALAOccurrencesByLocation } from "@nasti/common/hooks"
 import { withTooltip } from "@nasti/ui/tooltip"
