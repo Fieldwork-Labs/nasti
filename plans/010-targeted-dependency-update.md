@@ -1,7 +1,7 @@
 # Plan 010: Targeted dependency update (post pnpm 12 migration)
 
 > **Status: IN PROGRESS. Phases 0–2 done, Phase 3 code done but awaiting
-> device smoke test (2026-12-21), Phases 4–5 TODO.** Written 2026-12-10 after the pnpm 8 → 12
+> device smoke test, Phase 4 partly done (2026-12-21), Phase 5 TODO.** Written 2026-12-10 after the pnpm 8 → 12
 > migration. Do not execute as one change: land each phase as its own PR so a
 > regression is easy to bisect.
 
@@ -88,6 +88,35 @@ mobile 229 pass). `vite-plugin-node-polyfills` was left for Phase 4.
 - **Watch on iOS:** `Package.resolved` now pins `ion-ios-camera` 1.0.4 → 2.0.2
   and `ion-ios-geolocation` 2.1.1 → 3.0.0 (major bumps pulled in under the
   Capacitor camera/geolocation plugins). Test camera and location on a device.
+
+### Phase 4 outcome (partial, by design)
+
+Most named Phase 4 packages were already current (`tailwindcss`/`@tailwindcss/*`,
+`posthog-js`, `turbo`, `wrangler`, `@cloudflare/workers-types` in range), so only
+what the audit and `pnpm outdated` still showed was taken:
+
+- `vite-plugin-pwa` 0.21.2 → 2.0.0 and `@vite-pwa/assets-generator` 0.2.6 →
+  2.0.0 (both support Vite 6), `workbox-core` / `workbox-window` → 7.4.1.
+  Clears the three `sharp` highs (single `sharp` 0.35.5 now).
+- Dropped the dead `sharp` / `sharp-ico` entries from root `resolutions`
+  (pnpm 12 does not read that field; wrangler already resolved a newer sharp).
+- Verified with a direct `vite build` in `apps/mobile` (the package `build`
+  script stops at `tsc -b` on baseline errors): still `generateSW`, 80 precache
+  entries, same three icons. The new generator re-encodes the tracked
+  `src/assets/favicon.ico` / `pwa-64x64.png` on build (pixel-identical PNG);
+  revert them rather than committing. Service worker behaviour and the offline
+  flow still need a manual check in a browser.
+- Audit 14 → 11 (prod unchanged at 6).
+
+Corrections to this plan:
+
+- **vitest does not fix `tinypool` at 3.2.x.** vitest 3.x (even 3.2.7) depends on
+  `tinypool ^1.1.1`, which is inside the vulnerable range (`<=2.1.0`). Clearing
+  the 2 remaining criticals and the vitest/`@vitest/mocker` moderates needs
+  vitest 4.1.12+ (Phase 5). They are dev/test-only.
+- `vite-plugin-node-polyfills` 0.28 was skipped: the `sha.js` critical is no
+  longer in the audit and the remaining `elliptic` low has no patched release.
+  Revisit only for non-security reasons.
 
 ## Context
 
