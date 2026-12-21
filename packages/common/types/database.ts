@@ -21,7 +21,7 @@ export type Database = {
           is_cleaned: boolean
           material_notes: string | null
           material_subtype: string | null
-          material_type: string | null
+          material_type: string[] | null
           organisation_id: string
           worker_ids: string[]
         }
@@ -36,7 +36,7 @@ export type Database = {
           is_cleaned?: boolean
           material_notes?: string | null
           material_subtype?: string | null
-          material_type?: string | null
+          material_type?: string[] | null
           organisation_id: string
           worker_ids?: string[]
         }
@@ -51,7 +51,7 @@ export type Database = {
           is_cleaned?: boolean
           material_notes?: string | null
           material_subtype?: string | null
-          material_type?: string | null
+          material_type?: string[] | null
           organisation_id?: string
           worker_ids?: string[]
         }
@@ -3218,7 +3218,7 @@ export type Database = {
           p_is_cleaned?: boolean
           p_material_notes?: string
           p_material_subtype?: string
-          p_material_type?: string
+          p_material_type?: string[]
           p_outputs?: Json
           p_worker_ids?: string[]
         }
@@ -3231,7 +3231,7 @@ export type Database = {
           p_is_cleaned?: boolean
           p_material_notes?: string
           p_material_subtype?: string
-          p_material_type?: string
+          p_material_type?: string[]
           p_outputs?: Json
           p_sub_batch_id: string
           p_worker_ids?: string[]
@@ -3245,7 +3245,7 @@ export type Database = {
           p_is_cleaned?: boolean
           p_material_notes?: string
           p_material_subtype?: string
-          p_material_type?: string
+          p_material_type?: string[]
           p_outputs?: Json
           p_sub_batch_id: string
           p_worker_ids?: string[]
@@ -3661,7 +3661,7 @@ export type Database = {
           p_duration?: string
           p_material_notes?: string
           p_material_subtype?: string
-          p_material_type?: string
+          p_material_type?: string[]
           p_worker_ids?: string[]
         }
         Returns: string

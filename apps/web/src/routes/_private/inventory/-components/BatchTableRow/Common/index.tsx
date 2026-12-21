@@ -43,7 +43,10 @@ import {
   useBatchSourceCollectionIds,
 } from "@/hooks/useBatches"
 import { useBatchTests } from "@/hooks/useBatchTests"
-import { useReceivedBatchSources } from "@/hooks/useTransfers"
+import {
+  useReceivedBatchProvenance,
+  useReceivedBatchSources,
+} from "@/hooks/useTransfers"
 import { useReservedBagCount } from "@/components/transfers/TransferBadges"
 import useUserStore from "@/store/userStore"
 import { TaxonName } from "@nasti/common"
@@ -474,8 +477,10 @@ export const BatchExpandedDetails = ({
         onSubBatchSplit={onSubBatchSplit}
         onSubBatchQualityTest={onSubBatchQualityTest}
       />
-      {batch.latest_quality_statistics && (
+      {batch.latest_quality_statistics ? (
         <LatestQualityStatistics statistics={batch.latest_quality_statistics} />
+      ) : (
+        <ReceivedLatestQualityStatistics batchId={batch.id} />
       )}
       <BatchTestHistory batch={batch} />
       <ReceivedBatchProvenance batchId={batch.id} />
@@ -495,6 +500,54 @@ const ReceivedBatchProvenance = ({ batchId }: { batchId: string }) => {
 
   if (!receivedSources?.has(batchId)) return null
   return <BatchProvenance batchId={batchId} />
+}
+
+/**
+ * A received batch has no tests of its own, so the view's
+ * `latest_quality_statistics` is empty. Its latest quality result is the most
+ * recent one captured in the transfer snapshot, shown in the same component
+ * the originator sees.
+ */
+const ReceivedLatestQualityStatistics = ({ batchId }: { batchId: string }) => {
+  const { data: receivedSources } = useReceivedBatchSources()
+  if (!receivedSources?.has(batchId)) return null
+  return <ReceivedLatestQualityStatisticsContent batchId={batchId} />
+}
+
+const isNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value)
+
+const ReceivedLatestQualityStatisticsContent = ({
+  batchId,
+}: {
+  batchId: string
+}) => {
+  const { data: provenance } = useReceivedBatchProvenance(batchId)
+
+  const latest = provenance?.tests
+    .filter((test) => test.type === "quality" && test.statistics)
+    .sort(
+      (a, b) =>
+        new Date(b.tested_at).getTime() - new Date(a.tested_at).getTime(),
+    )[0]?.statistics
+  if (!latest) return null
+  // Snapshots can lack fields, and the shared component needs them all.
+  if (!isNumber(latest.tpsu) || !isNumber(latest.pls)) return null
+
+  return (
+    <LatestQualityStatistics
+      statistics={{
+        tpsu: latest.tpsu,
+        psu: latest.psu ?? 0,
+        vsu: latest.vsu ?? 0,
+        pls: latest.pls,
+        plsCount: latest.plsCount ?? 0,
+        psuCount: latest.psuCount ?? 0,
+        standardError: latest.standardError ?? 0,
+        repeat_count: latest.repeat_count ?? 0,
+      }}
+    />
+  )
 }
 
 const BatchCollectionDetails = ({ batch }: { batch: BatchType }) => {

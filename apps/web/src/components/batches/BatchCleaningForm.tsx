@@ -66,7 +66,7 @@ const cleaningOutputSchema = z.object({
 const batchCleaningSchema = z
   .object({
     // Initial material description
-    material_type: z.enum(MATERIAL_TYPES).optional(),
+    material_type: z.array(z.enum(MATERIAL_TYPES)),
     material_notes: z.string().optional(),
     // Cleaning process
     is_cleaned: z.boolean(),
@@ -140,7 +140,7 @@ type BatchCleaningFormProps = {
 
 type BatchCleaningFieldsProps = BatchCleaningFormProps & {
   /** Pre-selects the initial material when cleaning, not when editing. */
-  defaultMaterialType?: CollectionMaterialType
+  defaultMaterialTypes?: CollectionMaterialType[]
 }
 
 const BatchCleaningFields = ({
@@ -149,7 +149,7 @@ const BatchCleaningFields = ({
   onSuccess,
   onCancel,
   className,
-  defaultMaterialType,
+  defaultMaterialTypes = [],
 }: BatchCleaningFieldsProps) => {
   const { toast } = useToast()
   const { mutateAsync: cleanBatchMutation, isPending: isCreating } =
@@ -210,7 +210,7 @@ const BatchCleaningFields = ({
       material_type:
         output?.material_type && isMaterialType(output.material_type)
           ? output.material_type
-          : (defaultMaterialType ?? "seed"),
+          : (defaultMaterialTypes[0] ?? "seed"),
       weight_grams: output?.weight_grams ?? undefined,
     }
   }
@@ -218,10 +218,9 @@ const BatchCleaningFields = ({
   const form = useForm<BatchCleaningFormData>({
     resolver: zodResolver(batchCleaningSchema),
     defaultValues: {
-      material_type:
-        instance?.material_type && isMaterialType(instance.material_type)
-          ? instance.material_type
-          : defaultMaterialType,
+      material_type: instance
+        ? toMaterialTypes(instance.material_type)
+        : defaultMaterialTypes,
       material_notes: instance?.material_notes ?? "",
       is_cleaned: instance?.is_cleaned ?? false,
       cleaning_notes: instance?.cleaning_notes ?? "",
@@ -236,7 +235,8 @@ const BatchCleaningFields = ({
   })
 
   const isCleaned = form.watch("is_cleaned")
-  const materialType = form.watch("material_type")
+  const materialTypes = form.watch("material_type")
+  const orgOutputType = form.watch("outputs.org.material_type")
   const selectedWorkerIds = form.watch("worker_ids")
   const workerOptions: Option[] = useMemo(
     () =>
@@ -278,11 +278,17 @@ const BatchCleaningFields = ({
   )
 
   const handleMaterialTypeChange = (
-    value: CollectionMaterialType | undefined,
+    value: CollectionMaterialType,
+    checked: boolean,
   ) => {
-    form.setValue("material_type", value)
-    // Auto-fill ORG output material type
-    if (value && !isEditing) form.setValue("outputs.org.material_type", value)
+    const next = checked
+      ? [...materialTypes, value]
+      : materialTypes.filter((type) => type !== value)
+    form.setValue("material_type", next)
+    // Auto-fill ORG output material type (an output has a single type)
+    if (next.length > 0 && !isEditing && !next.includes(orgOutputType)) {
+      form.setValue("outputs.org.material_type", next[0])
+    }
   }
 
   const handleIsCleanedChange = (checked: boolean) => {
@@ -341,7 +347,8 @@ const BatchCleaningFields = ({
         }))
 
       const cleaningDetails = {
-        materialType: data.material_type,
+        materialType:
+          data.material_type.length > 0 ? data.material_type : undefined,
         materialNotes: data.material_notes || undefined,
         cleaningNotes:
           data.is_cleaned && data.cleaning_notes
@@ -510,9 +517,9 @@ const BatchCleaningFields = ({
             {MATERIAL_TYPE_OPTIONS.map((option) => (
               <label key={option.value} className="flex items-center gap-2">
                 <Checkbox
-                  checked={materialType === option.value}
+                  checked={materialTypes.includes(option.value)}
                   onCheckedChange={(checked) => {
-                    handleMaterialTypeChange(checked ? option.value : undefined)
+                    handleMaterialTypeChange(option.value, Boolean(checked))
                   }}
                 />
                 {option.label}
@@ -780,8 +787,8 @@ const BatchCleaningFields = ({
 
 /**
  * The collection records what was collected, so a new cleaning starts from it.
- * A collection can list several types but a cleaning describes one, so the
- * first is preselected. Combined batches have no collection and start blank.
+ * Every type the collection lists is preselected; the first also seeds the
+ * output material type. Combined batches have no collection and start blank.
  */
 export const BatchCleaningForm = (props: BatchCleaningFormProps) => {
   const { data: collection, isLoading } = useCollection(
@@ -799,7 +806,7 @@ export const BatchCleaningForm = (props: BatchCleaningFormProps) => {
   return (
     <BatchCleaningFields
       {...props}
-      defaultMaterialType={toMaterialTypes(collection?.material_type)[0]}
+      defaultMaterialTypes={toMaterialTypes(collection?.material_type)}
     />
   )
 }
