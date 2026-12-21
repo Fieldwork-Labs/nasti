@@ -1,7 +1,7 @@
 # Plan 010: Targeted dependency update (post pnpm 12 migration)
 
 > **Status: IN PROGRESS. Phases 0–2 done, Phase 3 code done but awaiting
-> device smoke test, Phase 4 partly done (2026-12-21), Phase 5 TODO.** Written 2026-12-10 after the pnpm 8 → 12
+> device smoke test, Phase 4 partly done, Phase 5 started: vitest 4 done (2026-12-21), rest TODO.** Written 2026-12-10 after the pnpm 8 → 12
 > migration. Do not execute as one change: land each phase as its own PR so a
 > regression is easy to bisect.
 
@@ -117,6 +117,32 @@ Corrections to this plan:
 - `vite-plugin-node-polyfills` 0.28 was skipped: the `sha.js` critical is no
   longer in the audit and the remaining `elliptic` low has no patched release.
   Revisit only for non-security reasons.
+
+### Phase 5a outcome: vitest 3 → 4.1.12
+
+- `vitest` ^4.1.12 (web, mobile) and `@vitest/coverage-v8` 4.1.12 (mobile). Chose 4.1.12
+  over 5.x: it is the lowest major that fixes the advisories, supports Vite 6, and
+  needs only Node 20/22/24 (CI uses 22); 5.x needs Node ^22.12.
+- Audit 11 → 6 (prod unchanged at 6): the 2 `tinypool` criticals, `vitest` and
+  `@vitest/mocker` moderates and the `coverage-v8` `glob` moderates are cleared. What
+  is left is `zod` 3.x (high), `minimatch`/`glob` via `workbox-build` (moderate)
+  and the unpatchable `elliptic` (low).
+- Breaking changes hit, all fixed in this change:
+  - `test.deps.optimizer.web` was renamed `client`. The old key is silently ignored, which
+    stopped the node-polyfill shims being pre-bundled and failed 2 mobile test files
+    (`Failed to resolve import "vite-plugin-node-polyfills/shims/buffer"`). Renamed in
+    both `vite.config.ts` files.
+  - `vi.fn()` implementations used with `new` must be `function`/`class`, not arrows
+    (`storageUpload.test.ts`, 2 tests).
+  - `vi.restoreAllMocks()` no longer clears `vi.fn()` call history, so
+    `deleteRetryQueue.test.ts` leaked a call between tests. Now `vi.resetAllMocks()`.
+  - `ReturnType<typeof vi.fn>` is no longer assignable to a callable type
+    (`connector.test.ts`); typed as `Mock<(sql, args) => Promise<unknown>>`.
+- Verified: web 65 and mobile 229 tests pass, `vitest run --coverage` works, build TS
+  errors identical to Phase 4 (8 web, 4 mobile), lint identical.
+- Gotcha: running tests regenerates `routeTree.gen.ts`; if a build follows, it reports
+  spurious `TS2820` errors in three route files. Revert the generated files
+  (`git checkout`) before building.
 
 ## Context
 

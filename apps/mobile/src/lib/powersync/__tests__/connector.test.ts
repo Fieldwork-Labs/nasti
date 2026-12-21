@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi, type Mock } from "vitest"
 import { UpdateType, type CrudEntry, type CrudTransaction } from "@powersync/web"
 import {
   isQueueAuthBlocked,
@@ -75,7 +75,7 @@ function makeDatabase(transactions: ReturnType<typeof makeTransaction>[]) {
   const savedRows: unknown[][] = []
   const database: {
     getNextCrudTransaction: ReturnType<typeof vi.fn>
-    execute: ReturnType<typeof vi.fn>
+    execute: Mock<(sql: string, args: unknown[]) => Promise<unknown>>
     writeTransaction: ReturnType<typeof vi.fn>
   } = {
     getNextCrudTransaction: vi.fn(async () => transactions.shift() ?? null),
