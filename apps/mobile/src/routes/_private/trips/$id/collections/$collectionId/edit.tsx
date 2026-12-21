@@ -10,7 +10,7 @@ import { FullCollection, useCollection } from "@/hooks/useCollection"
 import { usePhotosMutate } from "@/hooks/usePhotosMutate"
 import { useCollectionUpdate } from "@/hooks/useCollectionUpdate"
 import { useNetwork } from "@/hooks/useNetwork"
-import { zodResolver } from "@hookform/resolvers/zod"
+import { zodFormResolver } from "@/lib/zodFormResolver"
 import {
   MATERIAL_TYPES,
   MATERIAL_TYPE_OPTIONS,
@@ -62,7 +62,7 @@ const collectionFields = z.object({
   containers: z
     .array(
       z.object({
-        container_id: z.string().uuid("Select a container"),
+        container_id: z.guid("Select a container"),
         amount: optionalPositiveNumber,
       }),
     )
@@ -71,7 +71,7 @@ const collectionFields = z.object({
   material_type: z.array(z.enum(MATERIAL_TYPES)).default([]),
   latitude: stringToNumber,
   longitude: stringToNumber,
-  person_ids: z.array(z.string().uuid()).default([]),
+  person_ids: z.array(z.guid()).default([]),
   phenology_start: z.number().min(-100).max(100).nullable(),
   phenology_peak: z.number().min(-100).max(100).nullable(),
   phenology_end: z.number().min(-100).max(100).nullable(),
@@ -247,7 +247,7 @@ function CollectionFormReady({
     control,
   } = useForm<FormValues>({
     defaultValues,
-    resolver: zodResolver(schema),
+    resolver: zodFormResolver(schema),
     mode: "all",
     reValidateMode: "onChange",
   })
