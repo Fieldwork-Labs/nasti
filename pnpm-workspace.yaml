@@ -1,3 +1,18 @@
 packages:
   - "apps/*"
   - "packages/*"
+allowBuilds:
+  "@journeyapps/wa-sqlite": false
+  "@parcel/watcher": true
+  "@sentry/cli": true
+  "@tanstack/react-router": false
+  "@tanstack/router-plugin": false
+  core-js: false
+  esbuild: true
+  posthog-js: false
+  sharp: true
+  workerd: true
+overrides:
+  pbkdf2: ">=3.1.3"
+  "tar-fs@^2.0.0": "^2.1.3"
+  "tar-fs@^3.0.0": "^3.0.9"
