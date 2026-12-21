@@ -38,6 +38,14 @@ is the pass bar until they are fixed separately. A build rewrites the committed
 Most of the Phase 2 list had already landed in #39 (`supabase-js`, `mapbox-gl`,
 Radix, `@turf`, `zod` stays 3.x, etc. are all current in range). What was left:
 
+> **Update (21 Dec):** those #39 bumps were accidental (the lockfile was
+> regenerated while fixing a merge conflict) and broke `tsc` in web and mobile,
+> so #45 restored the pre-#39 versions. They are not in this PR any more, and
+> still need doing as a separate change with the type fixes they require.
+> This PR now moves only the packages listed below, plus the two
+> `@tanstack/query-*-storage-persister` packages to 5.108.9 so there is a
+> single `@tanstack/query-core`.
+
 - `@tanstack/react-query` and `react-query-persist-client` 5.100.14 → 5.108.9
   across web, mobile and `@nasti/common`. This also removes a duplicate copy
   that `@powersync/tanstack-react-query` had pulled in.
