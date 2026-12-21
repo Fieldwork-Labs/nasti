@@ -1,5 +1,5 @@
 import { useForm, Controller } from "react-hook-form"
-import { zodResolver } from "@hookform/resolvers/zod"
+import { zodFormResolver } from "@/lib/zodFormResolver"
 import { z } from "zod"
 import { useEffect, useMemo, useState } from "react"
 import { Loader2, Plus } from "lucide-react"
@@ -61,7 +61,7 @@ const batchCleaningSchema = z
     // Cleaning process
     is_cleaned: z.boolean(),
     cleaning_notes: z.string().optional(),
-    worker_ids: z.array(z.string().uuid()).default([]),
+    worker_ids: z.array(z.guid()).default([]),
     duration: z.string().nullable(),
     // Final material outputs
     outputs: z.object({
@@ -80,7 +80,7 @@ const batchCleaningSchema = z
 
     if (enabledOutputs.length === 0) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "At least one output must be enabled",
         path: ["outputs"],
       })
@@ -90,7 +90,7 @@ const batchCleaningSchema = z
     for (const output of enabledOutputs) {
       if (!output.weight_grams || output.weight_grams <= 0) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message: "All enabled outputs must have a weight greater than 0",
           path: ["outputs"],
         })
@@ -102,7 +102,7 @@ const batchCleaningSchema = z
     if (!data.is_cleaned) {
       if (data.outputs.hq.enabled || data.outputs.lq.enabled) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message: "When not cleaned, only ORG output is allowed",
           path: ["is_cleaned"],
         })
@@ -111,7 +111,7 @@ const batchCleaningSchema = z
 
     if (data.is_cleaned && !data.duration) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "Duration is required",
         path: ["duration"],
       })
@@ -186,7 +186,7 @@ const BatchCleaningFields = ({
   }
 
   const form = useForm<BatchCleaningFormData>({
-    resolver: zodResolver(batchCleaningSchema),
+    resolver: zodFormResolver(batchCleaningSchema),
     defaultValues: {
       material_type:
         instance?.material_type && isMaterialType(instance.material_type)

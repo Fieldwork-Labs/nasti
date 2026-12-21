@@ -40,7 +40,7 @@ export default defineConfig({
     coverage: { include: ["src/**/*.{ts,tsx}"] },
     deps: {
       optimizer: {
-        web: {
+        client: {
           include: [
             "vite-plugin-node-polyfills/shims/buffer",
             "vite-plugin-node-polyfills/shims/global",

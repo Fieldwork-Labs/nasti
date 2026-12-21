@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-router"
 import { Controller, useForm } from "react-hook-form"
 import * as z from "zod"
-import { zodResolver } from "@hookform/resolvers/zod"
+import { zodFormResolver } from "@/lib/zodFormResolver"
 import { useCallback, useRef, useState } from "react"
 import { useAuth } from "@/hooks/useAuth"
 import { useGeoLocation } from "@/contexts/location"
@@ -73,7 +73,7 @@ const schema = z
     containers: z
       .array(
         z.object({
-          container_id: z.string().uuid("Select a container"),
+          container_id: z.guid("Select a container"),
           amount: optionalPositiveNumber,
         }),
       )
@@ -83,7 +83,7 @@ const schema = z
       .array(z.enum(MATERIAL_TYPES))
       .min(1, "Select the material collected")
       .default(["seed"]),
-    person_ids: z.array(z.string().uuid()).default([]),
+    person_ids: z.array(z.guid()).default([]),
   })
   .refine(
     (data) => {
@@ -154,7 +154,7 @@ function AddCollection() {
       ...defaultValues,
       species_id: initialSpeciesId,
     },
-    resolver: zodResolver(schema),
+    resolver: zodFormResolver(schema),
     mode: "all",
     reValidateMode: "onChange",
   })

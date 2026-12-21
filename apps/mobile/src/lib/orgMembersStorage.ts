@@ -83,7 +83,7 @@ const legacySchema = z.object({
 })
 const legacyEntrySchema = z.object({
   queryKey: z.tuple([z.literal("people"), z.literal("list"), z.string()]),
-  promise: z.undefined(),
+  promise: z.undefined().optional(),
   state: z.object({
     status: z.enum(["success", "error"]),
     data: z.unknown(),

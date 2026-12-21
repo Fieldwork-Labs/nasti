@@ -38,7 +38,7 @@ export default defineConfig({
     environment: "jsdom",
     deps: {
       optimizer: {
-        web: {
+        client: {
           include: [
             "vite-plugin-node-polyfills/shims/buffer",
             "vite-plugin-node-polyfills/shims/global",

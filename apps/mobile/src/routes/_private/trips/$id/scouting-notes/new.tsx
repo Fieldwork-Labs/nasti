@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-router"
 import { Controller, useForm } from "react-hook-form"
 import * as z from "zod"
-import { zodResolver } from "@hookform/resolvers/zod"
+import { zodFormResolver } from "@/lib/zodFormResolver"
 import { useCallback, useRef, useState } from "react"
 import { useAuth } from "@/hooks/useAuth"
 import { useGeoLocation } from "@/contexts/location"
@@ -80,7 +80,7 @@ function AddCollection() {
     control,
   } = useForm<BaseFormData>({
     defaultValues: { ...baseDefaultValues, species_id: initialSpeciesId },
-    resolver: zodResolver(baseSchema),
+    resolver: zodFormResolver(baseSchema),
     mode: "all",
     reValidateMode: "onChange",
   })

@@ -28,7 +28,7 @@ export const baseSchema = z
       .string()
       .optional()
       .transform((val) => val || ""),
-    person_ids: z.array(z.string().uuid()).default([]),
+    person_ids: z.array(z.guid()).default([]),
     phenology_start: z.number().min(-100).max(100).nullable(),
     phenology_peak: z.number().min(-100).max(100).nullable(),
     phenology_end: z.number().min(-100).max(100).nullable(),

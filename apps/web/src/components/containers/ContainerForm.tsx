@@ -1,4 +1,4 @@
-import { zodResolver } from "@hookform/resolvers/zod"
+import { zodFormResolver } from "@/lib/zodFormResolver"
 import {
   CONTAINER_PURPOSES,
   CONTAINER_PURPOSE_LABELS,
@@ -32,7 +32,8 @@ const schema = z.object({
     .max(100, "Name must be less than 100 characters")
     .trim(),
   purpose: z.enum(CONTAINER_PURPOSES, {
-    required_error: "Purpose is required",
+    error: (issue) =>
+      issue.input === undefined ? "Purpose is required" : undefined,
   }),
   active: z.boolean(),
 })
@@ -75,7 +76,7 @@ export const ContainerForm = ({
     handleSubmit,
     formState: { errors, isSubmitting, isValid, isDirty },
   } = useForm<ContainerFormData>({
-    resolver: zodResolver(schema),
+    resolver: zodFormResolver(schema),
     mode: "onChange",
     defaultValues,
   })

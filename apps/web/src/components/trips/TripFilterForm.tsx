@@ -1,4 +1,4 @@
-import { zodResolver } from "@hookform/resolvers/zod"
+import { zodFormResolver } from "@/lib/zodFormResolver"
 import { Trip } from "@nasti/common/types"
 import { Button } from "@nasti/ui/button"
 import { Input } from "@nasti/ui/input"
@@ -49,10 +49,14 @@ const tripFilterOutputSchema = tripFilterInputSchema
   )
 
 type TripFilterInputData = z.infer<typeof tripFilterInputSchema>
-export type TripFilterData = z.infer<typeof tripFilterOutputSchema> & {
-  sortParam?: keyof Trip
-  sortOrder?: "asc" | "desc"
-}
+type TripFilterOutputData = z.infer<typeof tripFilterOutputSchema>
+// zod 4 infers a required key for a field whose transform may return undefined
+// (zod 3 inferred an optional one), so the date keys are made optional explicitly.
+export type TripFilterData = Omit<TripFilterOutputData, "dateFrom" | "dateTo"> &
+  Partial<Pick<TripFilterOutputData, "dateFrom" | "dateTo">> & {
+    sortParam?: keyof Trip
+    sortOrder?: "asc" | "desc"
+  }
 
 type TripFilterFormProps = {
   isLoading: boolean
@@ -70,7 +74,7 @@ export const TripFilterForm = ({
     setValue,
     control,
   } = useForm<TripFilterInputData>({
-    resolver: zodResolver(tripFilterInputSchema),
+    resolver: zodFormResolver(tripFilterInputSchema),
     mode: "all",
     defaultValues: {
       search: "",

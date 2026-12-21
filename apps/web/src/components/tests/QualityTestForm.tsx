@@ -5,7 +5,7 @@ import {
   FormProvider,
   UseFieldArrayReturn,
 } from "react-hook-form"
-import { zodResolver } from "@hookform/resolvers/zod"
+import { zodFormResolver } from "@/lib/zodFormResolver"
 import { z } from "zod"
 import { useState, useMemo } from "react"
 import { Loader2, ChevronDown, Check, Plus, Trash2 } from "lucide-react"
@@ -254,7 +254,7 @@ export const QualityTestForm = ({
 
   // Form setup with default values
   const form = useForm<QualityTestFormData>({
-    resolver: zodResolver(qualityTestSchema),
+    resolver: zodFormResolver(qualityTestSchema),
     defaultValues: existingTest?.result || {
       test_type: "x-ray",
       inert_seed_weight_grams: 0,
