@@ -1,4 +1,4 @@
-import { zodResolver } from "@hookform/resolvers/zod"
+import { zodFormResolver } from "@/lib/zodFormResolver"
 import {
   Collection,
   MATERIAL_TYPES,
@@ -39,15 +39,25 @@ export const schema = z
     collected_on: collectedOnSchema,
     latitude: z
       .number({
-        required_error: "Latitude is required",
-        invalid_type_error: "Latitude must be a number",
+        // Only for type issues: the schema-level error is inherited by .min/.max.
+        error: (issue) =>
+          issue.code !== "invalid_type"
+            ? undefined
+            : issue.input === undefined
+              ? "Latitude is required"
+              : "Latitude must be a number",
       })
       .min(-90)
       .max(90),
     longitude: z
       .number({
-        required_error: "Longitude is required",
-        invalid_type_error: "Longitude must be a number",
+        // Only for type issues: the schema-level error is inherited by .min/.max.
+        error: (issue) =>
+          issue.code !== "invalid_type"
+            ? undefined
+            : issue.input === undefined
+              ? "Longitude is required"
+              : "Longitude must be a number",
       })
       .min(-180)
       .max(180),
@@ -56,7 +66,7 @@ export const schema = z
     containers: z
       .array(
         z.object({
-          container_id: z.string().uuid("Select a container"),
+          container_id: z.guid("Select a container"),
           amount: optionalPositiveNumber,
         }),
       )
@@ -66,8 +76,8 @@ export const schema = z
       .array(z.enum(MATERIAL_TYPES))
       .min(1, "Select the material collected")
       .default([]),
-    collected_by: z.string().uuid(),
-    person_ids: z.array(z.string().uuid()).default([]),
+    collected_by: z.guid(),
+    person_ids: z.array(z.guid()).default([]),
     phenology_start: z.number().min(-100).max(100).nullable(),
     phenology_peak: z.number().min(-100).max(100).nullable(),
     phenology_end: z.number().min(-100).max(100).nullable(),
@@ -156,7 +166,7 @@ const useCollectionForm = ({
 
   const form = useForm<CollectionFormData>({
     defaultValues,
-    resolver: zodResolver(schema),
+    resolver: zodFormResolver(schema),
     mode: "onChange",
   })
 

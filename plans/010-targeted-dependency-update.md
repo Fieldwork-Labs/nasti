@@ -1,7 +1,7 @@
 # Plan 010: Targeted dependency update (post pnpm 12 migration)
 
 > **Status: IN PROGRESS. Phases 0–2 done, Phase 3 code done but awaiting
-> device smoke test, Phase 4 partly done, Phase 5 started: vitest 4 done (2026-12-21), rest TODO.** Written 2026-12-10 after the pnpm 8 → 12
+> device smoke test, Phase 4 partly done, Phase 5 started: vitest 4 and zod 4 done (2026-12-21), rest TODO.** Written 2026-12-10 after the pnpm 8 → 12
 > migration. Do not execute as one change: land each phase as its own PR so a
 > regression is easy to bisect.
 
@@ -135,6 +135,38 @@ Corrections to this plan:
 - Gotcha: running tests regenerates `routeTree.gen.ts`; if a build follows, it reports
   spurious `TS2820` errors in three route files. Revert the generated files
   (`git checkout`) before building.
+
+### Phase 5b outcome: zod 3 → 4, `@hookform/resolvers` 4 → 5
+
+- `zod` ^3.23.8 → ^4.6.7 (web, mobile, `@nasti/common`); `@hookform/resolvers` ^4.1 → ^5.9.2
+  (5.x is the first line with zod 4 support; 6/7 are not needed).
+- Audit 11 → 5 (prod 6 → 5): the last high is gone. Nothing high or critical remains;
+  what is left is `minimatch`/`glob` via `workbox-build` (moderate) and `elliptic` (low).
+- Changes made:
+  - `required_error` / `invalid_type_error` removed in v4 → `error` functions (4 forms).
+    **Gotcha:** a schema-level `error` function is inherited by chained `.min()/.max()`,
+    so it must return `undefined` for non-`invalid_type` issues or an out-of-range
+    latitude is reported as "must be a number".
+  - `z.string().uuid()` → `z.guid()`: v4's `uuid()` is RFC-strict and would reject
+    seed/test ids; `guid()` matches v3 behaviour.
+  - `z.ZodIssueCode.custom` → `"custom"` (deprecated).
+  - New `zodFormResolver` helper (`apps/{web,mobile}/src/lib/zodFormResolver.ts`).
+    resolvers 5 types `zodResolver` on the schema *input*; forms typed on the *output*
+    (`useForm<z.infer<...>>`) no longer line up wherever a schema coerces,
+    preprocesses, defaults or transforms. The helper restores the resolvers 4 typing
+    (runtime identical). Used only in forms that needed it.
+  - `TripFilterData`: v4 infers a required key for a transform that may return
+    `undefined` (v3: optional), so `dateFrom`/`dateTo` are made optional explicitly.
+  - `BatchSplitForm` no longer needs its `as Resolver<...>` cast (clears a baseline error).
+- Behaviour intentionally changed: an empty weight in the split form now says
+  "Weight is required" (v3 fell back to "Required"). Default zod messages are reworded
+  (e.g. "Too big: expected number to be <=90"); custom messages are unchanged.
+- Verified: build TS errors 12 → 11 (none new), lint and tests unchanged (web 65,
+  mobile 229). A side-by-side harness ran the repo's schema patterns (preprocess, coerce,
+  default, transform + refine, guid, enum, nativeEnum, datetime, superRefine) through
+  `zod/v3` and zod 4: 72 cases agree on accept/reject, parsed data and failing paths.
+- **Not verified:** the forms in a browser or on a device (collection, scouting note,
+  quality test, container, batch cleaning/split, trip filter, offline auth snapshot).
 
 ## Context
 
