@@ -1,10 +1,5 @@
 import { Fragment } from "react"
-import {
-  Controller,
-  useForm,
-  useFieldArray,
-  type Resolver,
-} from "react-hook-form"
+import { Controller, useForm, useFieldArray } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { Loader2, Package, Plus, Trash2 } from "lucide-react"
@@ -35,7 +30,7 @@ const outputSchema = z.object({
   weight_grams: z.preprocess(
     (v) => (v === "" || v === undefined || v === null ? undefined : Number(v)),
     z
-      .number({ invalid_type_error: "Weight is required" })
+      .number({ error: "Weight is required" })
       .positive("Weight must be greater than 0"),
   ),
   notes: z.string().optional(),
@@ -74,7 +69,7 @@ export const BatchSplitForm = ({
   const selectedSubBatch = subBatches?.find((sb) => sb.id === initialSubBatchId)
 
   const form = useForm<SplitFormInput, unknown, SplitFormOutput>({
-    resolver: zodResolver(splitSchema) as Resolver<SplitFormInput>,
+    resolver: zodResolver(splitSchema),
     defaultValues: {
       outputs: [
         {

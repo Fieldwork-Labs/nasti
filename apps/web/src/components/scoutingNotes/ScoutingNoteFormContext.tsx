@@ -1,4 +1,4 @@
-import { zodResolver } from "@hookform/resolvers/zod"
+import { zodFormResolver } from "@/lib/zodFormResolver"
 import { ScoutingNote } from "@nasti/common/types"
 import {
   createContext,
@@ -39,21 +39,31 @@ const schema = z
     specimen_collected: z.boolean(),
     latitude: z
       .number({
-        required_error: "Latitude is required",
-        invalid_type_error: "Latitude must be a number",
+        // Only for type issues: the schema-level error is inherited by .min/.max.
+        error: (issue) =>
+          issue.code !== "invalid_type"
+            ? undefined
+            : issue.input === undefined
+              ? "Latitude is required"
+              : "Latitude must be a number",
       })
       .min(-90)
       .max(90),
     longitude: z
       .number({
-        required_error: "Longitude is required",
-        invalid_type_error: "Longitude must be a number",
+        // Only for type issues: the schema-level error is inherited by .min/.max.
+        error: (issue) =>
+          issue.code !== "invalid_type"
+            ? undefined
+            : issue.input === undefined
+              ? "Longitude is required"
+              : "Longitude must be a number",
       })
       .min(-180)
       .max(180),
 
     description: z.string(),
-    person_ids: z.array(z.string().uuid()).default([]),
+    person_ids: z.array(z.guid()).default([]),
     phenology_start: z.number().min(-100).max(100).nullable(),
     phenology_peak: z.number().min(-100).max(100).nullable(),
     phenology_end: z.number().min(-100).max(100).nullable(),
@@ -126,7 +136,7 @@ const useScoutingNoteForm = ({
 
   const form = useForm<ScoutingNoteFormData>({
     defaultValues,
-    resolver: zodResolver(schema),
+    resolver: zodFormResolver(schema),
     mode: "onChange",
   })
 

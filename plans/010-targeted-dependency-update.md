@@ -1,8 +1,62 @@
 # Plan 010: Targeted dependency update (post pnpm 12 migration)
 
-> **Status: planned, not started.** Written 2026-12-10 after the pnpm 8 → 12
+> **Status: IN PROGRESS. Phases 0–2 done, Phase 3 code done but awaiting
+> device smoke test, Phase 4 partly done, Phase 5 started: vitest 4 and zod 4 done (2026-12-21), rest TODO.** Written 2026-12-10 after the pnpm 8 → 12
 > migration. Do not execute as one change: land each phase as its own PR so a
 > regression is easy to bisect.
+
+## Measured baseline (2026-12-21, Phase 0)
+
+The audit numbers in "Context" below predate the final pnpm 12 migration PR
+(#39), which re-resolved the lockfile. Re-measured on `main` at `1e135fa`:
+
+| Check | Baseline | After Phase 1 |
+| --- | --- | --- |
+| `pnpm audit` | 39 (4 critical, 25 high, 9 moderate, 1 low) | 38 (4 critical, 25 high, 8 moderate, 1 low) |
+| `pnpm audit --prod` | 9 (2 critical, 1 high, 5 moderate, 1 low) | 8 (2 critical, 1 high, 4 moderate, 1 low) |
+| `pnpm build` | **fails**: 10 TS errors in web, 4 in mobile (pre-existing) | unchanged |
+| `pnpm lint` | **fails**: web 142 errors, mobile 39,424 errors | unchanged |
+| `pnpm test` | pass: web 65, mobile 229 | unchanged |
+
+Remaining criticals: `@capacitor/android` + `@capacitor/ios` (Phase 3) and
+`tinypool` via `vitest` 3.1 (take 3.2.6+). The one `--prod` high is `zod` 3.x.
+Build and lint were already red before this plan, so "no worse than baseline"
+is the pass bar until they are fixed separately. A build rewrites the committed
+`routeTree.gen.ts` files; revert them (`git checkout`) rather than committing.
+
+### Phase 1 outcome
+
+- Removed `ts-jest` from web and mobile (no Jest config or references existed).
+- `lodash` already resolves to 4.18.1 (patched), so no change was needed.
+- Moved `fake-indexeddb` and `@testing-library/react` to mobile
+  `devDependencies` (only vitest setup files and tests import them).
+  `vitest-localstorage-mock` was already a devDependency in mobile.
+- Kept the `pnpm.overrides` for pbkdf2 / tar-fs as a floor.
+- `apps/pwa` has no `package.json`; it is a stale leftover directory.
+
+### Phase 2 outcome
+
+Most of the Phase 2 list had already landed in #39 (`supabase-js`, `mapbox-gl`,
+Radix, `@turf`, `zod` stays 3.x, etc. are all current in range). What was left:
+
+> **Update (21 Dec):** those #39 bumps were accidental (the lockfile was
+> regenerated while fixing a merge conflict) and broke `tsc` in web and mobile,
+> so #45 restored the pre-#39 versions. They are not in this PR any more, and
+> still need doing as a separate change with the type fixes they require.
+> This PR now moves only the packages listed below, plus the two
+> `@tanstack/query-*-storage-persister` packages to 5.108.9 so there is a
+> single `@tanstack/query-core`.
+
+- `@tanstack/react-query` and `react-query-persist-client` 5.100.14 → 5.108.9
+  across web, mobile and `@nasti/common`. This also removes a duplicate copy
+  that `@powersync/tanstack-react-query` had pulled in.
+- `@aparajita/capacitor-secure-storage` 8.0.0 → 8.0.1.
+- `cmdk` 1.0.0 → 1.1.1 (`@nasti/ui`).
+- `zustand` 5.0.0-rc.2 → 5.1.0 (off the release candidate).
+
+Audit unchanged (38 / 8 prod). Build TS errors in web 10 → 8 (two existing
+errors cleared, none added); mobile 4. Lint and tests unchanged (web 65,
+mobile 229 pass). `vite-plugin-node-polyfills` was left for Phase 4.
 
 ## Status
 
@@ -12,6 +66,115 @@
 - **Depends on**: pnpm 12 migration PR merged (lockfile v9, `allowBuilds`,
   overrides in `pnpm-workspace.yaml`)
 - **Category**: security, maintenance
+
+### Phase 3 outcome (code only; device smoke test still required)
+
+- Capacitor 8 set aligned on the latest 8.x: `core`, `cli`, `android`, `ios`
+  8.4.0 → 8.7.1; `camera` → 8.2.8; `geolocation` → 8.2.6; `status-bar` → 8.0.4.
+  `action-sheet`, `sqlite` and `audio-recorder` were already on their latest 8.x.
+- Ran `cap update` (not `cap sync`: the mobile build is red on baseline TS
+  errors, so there is no fresh web build to copy). Only generated native files
+  changed: `capacitor.settings.gradle`, `CapApp-SPM/Package.swift`,
+  `Package.resolved`.
+- Audit: 38 → 14 overall, 8 → 6 with `--prod`. Both prod criticals
+  (`@capacitor/android`, `@capacitor/ios`) are cleared. Remaining 2 criticals
+  are dev-only `tinypool` via vitest.
+- Verified: JS build/lint/tests unchanged from Phase 2; Android debug sources
+  compile (`gradlew :app:compileDebugJavaWithJavac`, using Android Studio's JBR
+  and the SDK in `~/Library/Android/sdk`).
+- **Not verified:** the iOS build (xcodebuild stalled resolving Swift packages and
+  was stopped) and every item in the device smoke test (login/secure storage,
+  photo capture, geolocation, audio recording, offline sync).
+- **Watch on iOS:** `Package.resolved` now pins `ion-ios-camera` 1.0.4 → 2.0.2
+  and `ion-ios-geolocation` 2.1.1 → 3.0.0 (major bumps pulled in under the
+  Capacitor camera/geolocation plugins). Test camera and location on a device.
+
+### Phase 4 outcome (partial, by design)
+
+Most named Phase 4 packages were already current (`tailwindcss`/`@tailwindcss/*`,
+`posthog-js`, `turbo`, `wrangler`, `@cloudflare/workers-types` in range), so only
+what the audit and `pnpm outdated` still showed was taken:
+
+- `vite-plugin-pwa` 0.21.2 → 2.0.0 and `@vite-pwa/assets-generator` 0.2.6 →
+  2.0.0 (both support Vite 6), `workbox-core` / `workbox-window` → 7.4.1.
+  Clears the three `sharp` highs (single `sharp` 0.35.5 now).
+- Dropped the dead `sharp` / `sharp-ico` entries from root `resolutions`
+  (pnpm 12 does not read that field; wrangler already resolved a newer sharp).
+- Verified with a direct `vite build` in `apps/mobile` (the package `build`
+  script stops at `tsc -b` on baseline errors): still `generateSW`, 80 precache
+  entries, same three icons. The new generator re-encodes the tracked
+  `src/assets/favicon.ico` / `pwa-64x64.png` on build (pixel-identical PNG);
+  revert them rather than committing. Service worker behaviour and the offline
+  flow still need a manual check in a browser.
+- Audit 14 → 11 (prod unchanged at 6).
+
+Corrections to this plan:
+
+- **vitest does not fix `tinypool` at 3.2.x.** vitest 3.x (even 3.2.7) depends on
+  `tinypool ^1.1.1`, which is inside the vulnerable range (`<=2.1.0`). Clearing
+  the 2 remaining criticals and the vitest/`@vitest/mocker` moderates needs
+  vitest 4.1.12+ (Phase 5). They are dev/test-only.
+- `vite-plugin-node-polyfills` 0.28 was skipped: the `sha.js` critical is no
+  longer in the audit and the remaining `elliptic` low has no patched release.
+  Revisit only for non-security reasons.
+
+### Phase 5a outcome: vitest 3 → 4.1.12
+
+- `vitest` ^4.1.12 (web, mobile) and `@vitest/coverage-v8` 4.1.12 (mobile). Chose 4.1.12
+  over 5.x: it is the lowest major that fixes the advisories, supports Vite 6, and
+  needs only Node 20/22/24 (CI uses 22); 5.x needs Node ^22.12.
+- Audit 11 → 6 (prod unchanged at 6): the 2 `tinypool` criticals, `vitest` and
+  `@vitest/mocker` moderates and the `coverage-v8` `glob` moderates are cleared. What
+  is left is `zod` 3.x (high), `minimatch`/`glob` via `workbox-build` (moderate)
+  and the unpatchable `elliptic` (low).
+- Breaking changes hit, all fixed in this change:
+  - `test.deps.optimizer.web` was renamed `client`. The old key is silently ignored, which
+    stopped the node-polyfill shims being pre-bundled and failed 2 mobile test files
+    (`Failed to resolve import "vite-plugin-node-polyfills/shims/buffer"`). Renamed in
+    both `vite.config.ts` files.
+  - `vi.fn()` implementations used with `new` must be `function`/`class`, not arrows
+    (`storageUpload.test.ts`, 2 tests).
+  - `vi.restoreAllMocks()` no longer clears `vi.fn()` call history, so
+    `deleteRetryQueue.test.ts` leaked a call between tests. Now `vi.resetAllMocks()`.
+  - `ReturnType<typeof vi.fn>` is no longer assignable to a callable type
+    (`connector.test.ts`); typed as `Mock<(sql, args) => Promise<unknown>>`.
+- Verified: web 65 and mobile 229 tests pass, `vitest run --coverage` works, build TS
+  errors identical to Phase 4 (8 web, 4 mobile), lint identical.
+- Gotcha: running tests regenerates `routeTree.gen.ts`; if a build follows, it reports
+  spurious `TS2820` errors in three route files. Revert the generated files
+  (`git checkout`) before building.
+
+### Phase 5b outcome: zod 3 → 4, `@hookform/resolvers` 4 → 5
+
+- `zod` ^3.23.8 → ^4.6.7 (web, mobile, `@nasti/common`); `@hookform/resolvers` ^4.1 → ^5.9.2
+  (5.x is the first line with zod 4 support; 6/7 are not needed).
+- Audit 11 → 5 (prod 6 → 5): the last high is gone. Nothing high or critical remains;
+  what is left is `minimatch`/`glob` via `workbox-build` (moderate) and `elliptic` (low).
+- Changes made:
+  - `required_error` / `invalid_type_error` removed in v4 → `error` functions (4 forms).
+    **Gotcha:** a schema-level `error` function is inherited by chained `.min()/.max()`,
+    so it must return `undefined` for non-`invalid_type` issues or an out-of-range
+    latitude is reported as "must be a number".
+  - `z.string().uuid()` → `z.guid()`: v4's `uuid()` is RFC-strict and would reject
+    seed/test ids; `guid()` matches v3 behaviour.
+  - `z.ZodIssueCode.custom` → `"custom"` (deprecated).
+  - New `zodFormResolver` helper (`apps/{web,mobile}/src/lib/zodFormResolver.ts`).
+    resolvers 5 types `zodResolver` on the schema *input*; forms typed on the *output*
+    (`useForm<z.infer<...>>`) no longer line up wherever a schema coerces,
+    preprocesses, defaults or transforms. The helper restores the resolvers 4 typing
+    (runtime identical). Used only in forms that needed it.
+  - `TripFilterData`: v4 infers a required key for a transform that may return
+    `undefined` (v3: optional), so `dateFrom`/`dateTo` are made optional explicitly.
+  - `BatchSplitForm` no longer needs its `as Resolver<...>` cast (clears a baseline error).
+- Behaviour intentionally changed: an empty weight in the split form now says
+  "Weight is required" (v3 fell back to "Required"). Default zod messages are reworded
+  (e.g. "Too big: expected number to be <=90"); custom messages are unchanged.
+- Verified: build TS errors 12 → 11 (none new), lint and tests unchanged (web 65,
+  mobile 229). A side-by-side harness ran the repo's schema patterns (preprocess, coerce,
+  default, transform + refine, guid, enum, nativeEnum, datetime, superRefine) through
+  `zod/v3` and zod 4: 72 cases agree on accept/reject, parsed data and failing paths.
+- **Not verified:** the forms in a browser or on a device (collection, scouting note,
+  quality test, container, batch cleaning/split, trip filter, offline auth snapshot).
 
 ## Context
 

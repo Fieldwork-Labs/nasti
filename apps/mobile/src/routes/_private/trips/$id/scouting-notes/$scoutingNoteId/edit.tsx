@@ -7,7 +7,7 @@ import { usePhotosMutate } from "@/hooks/usePhotosMutate"
 import { useAudiosMutate } from "@/hooks/useAudiosMutate"
 import { FullScoutingNote, useScoutingNote } from "@/hooks/useScoutingNote"
 import { useScoutingNoteUpdate } from "@/hooks/useScoutingNoteUpdate"
-import { zodResolver } from "@hookform/resolvers/zod"
+import { zodFormResolver } from "@/lib/zodFormResolver"
 import { ROLE, UpdateScoutingNote } from "@nasti/common/types"
 import { Button } from "@nasti/ui/button"
 import { Input } from "@nasti/ui/input"
@@ -56,7 +56,7 @@ const schema = z
       .transform((val) => val || ""),
     latitude: stringToNumber,
     longitude: stringToNumber,
-    person_ids: z.array(z.string().uuid()).default([]),
+    person_ids: z.array(z.guid()).default([]),
     phenology_start: z.number().min(-100).max(100).nullable(),
     phenology_peak: z.number().min(-100).max(100).nullable(),
     phenology_end: z.number().min(-100).max(100).nullable(),
@@ -211,7 +211,7 @@ function ScoutingNoteFormReady({
     control,
   } = useForm<FormValues>({
     defaultValues,
-    resolver: zodResolver(schema),
+    resolver: zodFormResolver(schema),
     mode: "all",
     reValidateMode: "onChange",
   })
