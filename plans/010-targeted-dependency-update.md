@@ -1,7 +1,6 @@
 # Plan 010: Targeted dependency update (post pnpm 12 migration)
 
-> **Status: IN PROGRESS. Phase 0 and Phase 1 done (2026-12-21), Phases 2–5
-> TODO.** Written 2026-12-10 after the pnpm 8 → 12
+> **Status: IN PROGRESS. Phases 0–2 done (2026-12-21), Phases 3–5 TODO.** Written 2026-12-10 after the pnpm 8 → 12
 > migration. Do not execute as one change: land each phase as its own PR so a
 > regression is easy to bisect.
 
@@ -33,6 +32,22 @@ is the pass bar until they are fixed separately. A build rewrites the committed
   `vitest-localstorage-mock` was already a devDependency in mobile.
 - Kept the `pnpm.overrides` for pbkdf2 / tar-fs as a floor.
 - `apps/pwa` has no `package.json`; it is a stale leftover directory.
+
+### Phase 2 outcome
+
+Most of the Phase 2 list had already landed in #39 (`supabase-js`, `mapbox-gl`,
+Radix, `@turf`, `zod` stays 3.x, etc. are all current in range). What was left:
+
+- `@tanstack/react-query` and `react-query-persist-client` 5.100.14 → 5.108.9
+  across web, mobile and `@nasti/common`. This also removes a duplicate copy
+  that `@powersync/tanstack-react-query` had pulled in.
+- `@aparajita/capacitor-secure-storage` 8.0.0 → 8.0.1.
+- `cmdk` 1.0.0 → 1.1.1 (`@nasti/ui`).
+- `zustand` 5.0.0-rc.2 → 5.1.0 (off the release candidate).
+
+Audit unchanged (38 / 8 prod). Build TS errors in web 10 → 8 (two existing
+errors cleared, none added); mobile 4. Lint and tests unchanged (web 65,
+mobile 229 pass). `vite-plugin-node-polyfills` was left for Phase 4.
 
 ## Status
 
