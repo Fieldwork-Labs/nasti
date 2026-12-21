@@ -1,8 +1,38 @@
 # Plan 010: Targeted dependency update (post pnpm 12 migration)
 
-> **Status: planned, not started.** Written 2026-12-10 after the pnpm 8 → 12
+> **Status: IN PROGRESS. Phase 0 and Phase 1 done (2026-12-21), Phases 2–5
+> TODO.** Written 2026-12-10 after the pnpm 8 → 12
 > migration. Do not execute as one change: land each phase as its own PR so a
 > regression is easy to bisect.
+
+## Measured baseline (2026-12-21, Phase 0)
+
+The audit numbers in "Context" below predate the final pnpm 12 migration PR
+(#39), which re-resolved the lockfile. Re-measured on `main` at `1e135fa`:
+
+| Check | Baseline | After Phase 1 |
+| --- | --- | --- |
+| `pnpm audit` | 39 (4 critical, 25 high, 9 moderate, 1 low) | 38 (4 critical, 25 high, 8 moderate, 1 low) |
+| `pnpm audit --prod` | 9 (2 critical, 1 high, 5 moderate, 1 low) | 8 (2 critical, 1 high, 4 moderate, 1 low) |
+| `pnpm build` | **fails**: 10 TS errors in web, 4 in mobile (pre-existing) | unchanged |
+| `pnpm lint` | **fails**: web 142 errors, mobile 39,424 errors | unchanged |
+| `pnpm test` | pass: web 65, mobile 229 | unchanged |
+
+Remaining criticals: `@capacitor/android` + `@capacitor/ios` (Phase 3) and
+`tinypool` via `vitest` 3.1 (take 3.2.6+). The one `--prod` high is `zod` 3.x.
+Build and lint were already red before this plan, so "no worse than baseline"
+is the pass bar until they are fixed separately. A build rewrites the committed
+`routeTree.gen.ts` files; revert them (`git checkout`) rather than committing.
+
+### Phase 1 outcome
+
+- Removed `ts-jest` from web and mobile (no Jest config or references existed).
+- `lodash` already resolves to 4.18.1 (patched), so no change was needed.
+- Moved `fake-indexeddb` and `@testing-library/react` to mobile
+  `devDependencies` (only vitest setup files and tests import them).
+  `vitest-localstorage-mock` was already a devDependency in mobile.
+- Kept the `pnpm.overrides` for pbkdf2 / tar-fs as a floor.
+- `apps/pwa` has no `package.json`; it is a stale leftover directory.
 
 ## Status
 
