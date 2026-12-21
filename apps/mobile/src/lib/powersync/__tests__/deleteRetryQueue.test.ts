@@ -57,7 +57,8 @@ function fakeDatabase(initial: Array<Record<string, unknown>> = []) {
 
 describe("durable row DELETE retries", () => {
   beforeEach(() => {
-    vi.restoreAllMocks()
+    // vitest 4: restoreAllMocks no longer clears vi.fn() call history
+    vi.resetAllMocks()
     resetQueueAuthBlockedState()
   })
 

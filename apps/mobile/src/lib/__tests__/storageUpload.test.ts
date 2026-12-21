@@ -25,12 +25,15 @@ describe("storageUpload", () => {
     })
     removeObjectMock.mockResolvedValue({ error: null })
     existsObjectMock.mockResolvedValue({ data: true, error: null })
-    uploadConstructor.mockImplementation((_file, options) => ({
-      file: _file,
-      findPreviousUploads: vi.fn().mockResolvedValue([]),
-      resumeFromPreviousUpload: vi.fn(),
-      start: vi.fn(() => options.onSuccess()),
-    }))
+    // Used with `new Upload(...)`: vitest 4 needs `function`, not an arrow.
+    uploadConstructor.mockImplementation(function (_file, options) {
+      return {
+        file: _file,
+        findPreviousUploads: vi.fn().mockResolvedValue([]),
+        resumeFromPreviousUpload: vi.fn(),
+        start: vi.fn(() => options.onSuccess()),
+      }
+    })
   })
 
   it("uses the exact request credential token on the resumable request", async () => {
@@ -76,11 +79,13 @@ describe("storageUpload", () => {
     vi.useFakeTimers()
     try {
       const abort = vi.fn().mockResolvedValue(undefined)
-      uploadConstructor.mockImplementation(() => ({
-        findPreviousUploads: vi.fn().mockResolvedValue([]),
-        start: vi.fn(),
-        abort,
-      }))
+      uploadConstructor.mockImplementation(function () {
+        return {
+          findPreviousUploads: vi.fn().mockResolvedValue([]),
+          start: vi.fn(),
+          abort,
+        }
+      })
       const pending = uploadToStorage({
         bucket: "collection-photos",
         path: "org/collections/c/stalled.jpg",
