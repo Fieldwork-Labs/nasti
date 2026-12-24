@@ -15,9 +15,9 @@ import {
  * isn't available (e.g. offline with nothing cached).
  */
 const useOwnerName = (ownerId: string | null | undefined) => {
-  const { data: membersResponse } = useOrgMembers()
+  const { data: members } = useOrgMembers()
   if (!ownerId) return null
-  const name = membersResponse?.data
+  const name = members
     ?.find((member) => member.id === ownerId)
     ?.name?.trim()
   return name || null
