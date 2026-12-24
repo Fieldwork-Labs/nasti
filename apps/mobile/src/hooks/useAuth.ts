@@ -12,7 +12,7 @@ import {
   releaseLocalDataIfSynced,
 } from "@/lib/powersync/localDataOwner"
 import { powerSyncQueryClient } from "@/lib/powersync/query"
-import { PERSIST_KEY } from "@/lib/queryClient"
+import { LEGACY_QUERY_CACHE_KEY } from "@/lib/orgMembersStorage"
 import type { OrgPermission } from "@nasti/common/types"
 import {
   type AuthState,
@@ -33,7 +33,7 @@ import {
   writeOfflineAuthSnapshot,
 } from "@/lib/offlineAuth"
 import { withTimeout } from "@/lib/withTimeout"
-import { purgeOrgMembersCache } from "@/lib/queryClient"
+import { getOrgMembersCache } from "@/lib/orgMembersCache"
 
 export {
   getAuthStateFromSession,
@@ -41,13 +41,12 @@ export {
 } from "@/lib/offlineAuth"
 
 export const authStateQueryKey = ["auth", "state"] as const
-
-const LOGOUT_MUTATION_KEY = ["auth", "logout"] as const
+export const logoutMutationKey = ["auth", "logout"] as const
 
 /** Any app write still running, other than the logout doing the asking. */
 const hasPendingWrites = (queryClient: QueryClient) => {
   const isNotLogout = (mutation: { options: { mutationKey?: readonly unknown[] } }) =>
-    mutation.options.mutationKey?.[1] !== LOGOUT_MUTATION_KEY[1]
+    mutation.options.mutationKey?.[1] !== logoutMutationKey[1]
   return (
     queryClient.isMutating({ predicate: isNotLogout }) > 0 ||
     powerSyncQueryClient.isMutating() > 0
@@ -55,8 +54,7 @@ const hasPendingWrites = (queryClient: QueryClient) => {
 }
 
 /**
- * Drops everything the outgoing account had cached in memory and in the
- * persisted cache. Called once the device's local data has been released:
+ * Drops everything the outgoing account had cached in memory. Called once the device's local data has been released:
  * until then the lock screen keeps the next account away from these caches,
  * afterwards nothing would.
  */
@@ -71,9 +69,11 @@ const evictAccountCaches = (queryClient: QueryClient) => {
     if (mutation.state.status !== "pending") mutationCache.remove(mutation)
   }
   try {
-    window.localStorage.removeItem(PERSIST_KEY)
+    // The query cache is no longer persisted, but an older build may have
+    // left a copy of it in storage.
+    window.localStorage.removeItem(LEGACY_QUERY_CACHE_KEY)
   } catch {
-    // The in-memory cache is already empty, so the next persist overwrites it.
+    // Storage unavailable; the in-memory cache is already empty.
   }
   // Clearing removed the logged-out state that was set at the start of logout.
   setAuthState(queryClient, loggedOutAuthState)
@@ -82,9 +82,9 @@ const evictAccountCaches = (queryClient: QueryClient) => {
 export const setAuthState = (queryClient: QueryClient, state: AuthState) => {
   // A stale bootstrap must not overwrite a newer subscription event/logout.
   void queryClient.cancelQueries({ queryKey: authStateQueryKey, exact: true })
-  queryClient.setQueryDefaults(authStateQueryKey, {
-    meta: { persisted: false },
-  })
+  getOrgMembersCache(queryClient).setAccount(
+    state.isLoggedIn ? state.user?.id : undefined,
+  )
   queryClient.setQueryData(authStateQueryKey, state)
   queryClient.removeQueries({ queryKey: ["auth", "user"], exact: true })
   queryClient.removeQueries({ queryKey: ["auth", "organisation"], exact: true })
@@ -92,10 +92,54 @@ export const setAuthState = (queryClient: QueryClient, state: AuthState) => {
   queryClient.removeQueries({ queryKey: ["auth", "loggedIn"], exact: true })
 }
 
+export const useLogout = (onLogout?: () => Promise<void>) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: logoutMutationKey,
+    // A failed cleanup must stay retryable after the initiating screen unmounts.
+    gcTime: Infinity,
+    mutationFn: async () => {
+      beginExplicitLogout()
+      setAuthState(queryClient, loggedOutAuthState)
+      // Block and revoke the roster immediately. Still remove saved login
+      // credentials if roster storage fails, so a reload cannot restore it.
+      const purge = getOrgMembersCache(queryClient)
+        .purge()
+        .catch((error: Error) => error)
+      try {
+        await deleteOfflineAuthSnapshot()
+        // Both scopes can contact the server. Neither may block local logout.
+        for (const scope of ["global", "local"] as const) {
+          await withTimeout(
+            Promise.resolve()
+              .then(() => supabase.auth.signOut({ scope }))
+              .catch(() => null),
+          )
+        }
+        await deletePersistedSupabaseSession()
+        const purgeError = await purge
+        if (purgeError) throw purgeError
+        // After the snapshot is gone, so its owner hint can be cleared too.
+        const released = await releaseLocalDataIfSynced({
+          hasPendingWrites: () => hasPendingWrites(queryClient),
+        })
+        if (released) evictAccountCaches(queryClient)
+        await onLogout?.()
+      } finally {
+        await purge
+        finishExplicitLogout()
+      }
+    },
+    networkMode: "always",
+    retry: false,
+  })
+}
+
 export const useAuth = ({
   onLogout,
 }: { onLogout?: () => Promise<void> } = {}) => {
   const queryClient = useQueryClient()
+  const rosterCache = getOrgMembersCache(queryClient)
   const login = useMutation({
     mutationFn: async ({
       email,
@@ -107,6 +151,9 @@ export const useAuth = ({
       if (isExplicitLogoutInProgress())
         throw new Error("Please wait for logout to finish")
       const revision = getAuthRevision()
+      const rosterGate = await rosterCache.readGate()
+      if (revision !== getAuthRevision())
+        throw new Error("Please sign in again after logout finishes")
       prepareExplicitLogin()
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
@@ -117,7 +164,7 @@ export const useAuth = ({
           throw new Error("Unable to connect to server")
         else throw error
       }
-      return { ...data, revision }
+      return { ...data, revision, rosterGate }
     },
     networkMode: "online",
     retry: false,
@@ -125,6 +172,7 @@ export const useAuth = ({
     onSuccess: async (data) => {
       if (isExplicitLogoutInProgress() || data.revision !== getAuthRevision())
         return
+      if (data.session) rosterCache.authorize(data.rosterGate)
       allowExplicitLogin()
       setAuthState(queryClient, getAuthStateFromSession(data.session))
       if (data.session) {
@@ -137,47 +185,13 @@ export const useAuth = ({
     },
   })
 
-  const logout = useMutation({
-    mutationKey: LOGOUT_MUTATION_KEY,
-    mutationFn: async () => {
-      beginExplicitLogout()
-      setAuthState(queryClient, loggedOutAuthState)
-      try {
-        await deleteOfflineAuthSnapshot()
-        // The roster names and emails this account's organisation members, so
-        // it must be gone from storage before logout completes, not on the
-        // next throttled cache write. Only explicit logout purges it: a
-        // library SIGNED_OUT keeps offline access, and with it the roster.
-        purgeOrgMembersCache(queryClient)
-        // Both scopes can contact the server. Neither may block local logout.
-        for (const scope of ["global", "local"] as const) {
-          await withTimeout(
-            Promise.resolve()
-              .then(() => supabase.auth.signOut({ scope }))
-              .catch(() => null),
-          )
-        }
-        await deletePersistedSupabaseSession()
-        // After the snapshot is gone, so its owner hint can be cleared too.
-        const released = await releaseLocalDataIfSynced({
-          hasPendingWrites: () => hasPendingWrites(queryClient),
-        })
-        if (released) evictAccountCaches(queryClient)
-        await onLogout?.()
-      } finally {
-        finishExplicitLogout()
-      }
-    },
-    networkMode: "always",
-    retry: false,
-  })
+  const logout = useLogout(onLogout)
 
   const { data: authState = loggedOutAuthState } = useQuery({
     queryKey: authStateQueryKey,
     queryFn: getAuthStateWithOfflineFallback,
     networkMode: "always",
     staleTime: Infinity,
-    meta: { persisted: false },
   })
 
   const role = authState.claims?.role ?? null

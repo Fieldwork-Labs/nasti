@@ -308,18 +308,9 @@ importers:
       '@tailwindcss/vite':
         specifier: ^4.0.12
         version: 4.0.12(vite@6.4.6(@types/node@22.13.10)(jiti@2.4.2)(lightningcss@1.29.2)(terser@5.51.4)(tsx@4.19.3)(yaml@2.9.0))
-      '@tanstack/query-async-storage-persister':
-        specifier: ^5.108.9
-        version: 5.108.9
-      '@tanstack/query-sync-storage-persister':
-        specifier: ^5.108.9
-        version: 5.108.9
       '@tanstack/react-query':
         specifier: ^5.108.9
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
-      '@tanstack/react-query-persist-client':
-        specifier: ^5.108.9
-        version: 5.108.9(@tanstack/react-query@5.108.9(@types/react@19.3.4)(react@19.3.1))(@types/react@19.3.4)(react@19.3.1)
       '@tanstack/react-router':
         specifier: ^1.64.0
         version: 1.112.17(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3954,17 +3945,11 @@ packages:
     resolution: {integrity: sha512-+EPOvUtnA3PnIBF2oUhggdy7UrVimLZd1SpULhV1UiesNgKtmLjArO7ZdGPrRq7pRXhc8V0ZAWTI9vfplhZfeA==}
     engines: {node: '>=12'}
 
-  '@tanstack/query-async-storage-persister@5.108.9':
-    resolution: {integrity: sha512-inZ8QURl+Q1FzHegJt5yZioaRD+sycEcswEutyPkGZRsHzUnunHFhJPdh7qBwZc23J6S/kdkMSlu7ZdhY1jO4g==}
-
   '@tanstack/query-core@5.108.9':
     resolution: {integrity: sha512-ymbA7PTXmWQPAxCnw6FyOzsQuUQih6RbA0SE3hUIVitjIbgR0uni2RBg/hmCs5TiPJlQTidtDfwK6DRUrb7zRw==}
 
   '@tanstack/query-persist-client-core@5.108.9':
     resolution: {integrity: sha512-Jisf2JSieMTdghHZzDa1oopvp64GQxbEQWZG3t0x3yQsl0SjcdtwaUVl/LL0Dqqf7styLDrHjur4g6++F3Ma4g==}
-
-  '@tanstack/query-sync-storage-persister@5.108.9':
-    resolution: {integrity: sha512-SQ12f4GFEekDJSq8T8yFwLzDfxYpPbJMPFizjrSBrgfeAXbrByL2R6ER8Lx/El9cFquZ8vQWaBQxexR8iHFwmQ==}
 
   '@tanstack/react-query-persist-client@5.108.9':
     resolution: {integrity: sha512-rwemiMTfwpojkgYEzWct8ApzdR6asla+L+t8Ui/ZBARWPk5Yf5Mvkfqsp7FBC2lqGsBUrmRufAMTSe2YyoATbg==}
@@ -11455,21 +11440,11 @@ snapshots:
 
   '@tanstack/history@1.112.8': {}
 
-  '@tanstack/query-async-storage-persister@5.108.9':
-    dependencies:
-      '@tanstack/query-core': 5.108.9
-      '@tanstack/query-persist-client-core': 5.108.9
-
   '@tanstack/query-core@5.108.9': {}
 
   '@tanstack/query-persist-client-core@5.108.9':
     dependencies:
       '@tanstack/query-core': 5.108.9
-
-  '@tanstack/query-sync-storage-persister@5.108.9':
-    dependencies:
-      '@tanstack/query-core': 5.108.9
-      '@tanstack/query-persist-client-core': 5.108.9
 
   '@tanstack/react-query-persist-client@5.108.9(@tanstack/react-query@5.108.9(@types/react@19.3.4)(react@19.3.1))(@types/react@19.3.4)(react@19.3.1)':
     dependencies:

@@ -12,6 +12,14 @@ vi.mock("@/hooks/useAuth", () => ({
 }))
 vi.mock("@nasti/common/supabase", () => ({ supabase: { rpc: mocks.rpc } }))
 // The real hook, so the test covers the query key it shares with the rest of the app.
+// The lock screen is shown to the account that just signed in, whose roster
+// cache is authorised by then, so the roster gate is open here.
+vi.mock("@/lib/orgMembersCache", () => ({
+  getOrgMembersCache: () => ({
+    subscribe: () => () => {},
+    isReady: (userId?: string) => userId === mocks.auth.user.id,
+  }),
+}))
 vi.mock("@/lib/powersync/localDataOwner", () => ({
   claimUnownedLocalData: vi.fn(),
   countPendingLocalWork: mocks.countPendingLocalWork,
