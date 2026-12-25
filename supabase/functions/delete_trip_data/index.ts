@@ -66,7 +66,12 @@ Deno.serve((r) =>
         .eq("user_id", currentUserId)
         .single()
 
-      if (orgUserError || !orgUser || orgUser.role !== "Admin") {
+      if (
+        orgUserError ||
+        !orgUser ||
+        !orgUser.is_active ||
+        orgUser.role !== "Admin"
+      ) {
         console.error("User is not admin or error thrown in checking", {
           error: orgUserError,
         })
@@ -85,12 +90,26 @@ Deno.serve((r) =>
         })
       }
 
+      const { data: trip, error: tripError } = await supabase
+        .from("trip")
+        .select("id")
+        .eq("id", tripId)
+        .eq("organisation_id", orgUser.organisation_id)
+        .maybeSingle()
+
+      if (tripError || !trip) {
+        return new Response("Trip not found", {
+          status: 404,
+          headers: corsHeaders,
+        })
+      }
+
       // first delete the trip collection photos
       // get all collection photos
       const { data: collectionPhotos, error: collectionPhotosError } =
         await supabase
           .from("collection_photo")
-          .select("id, url, collection(trip_id)")
+          .select("id, url, collection!inner(trip_id)")
           .eq("collection.trip_id", tripId)
 
       if (collectionPhotosError) {
